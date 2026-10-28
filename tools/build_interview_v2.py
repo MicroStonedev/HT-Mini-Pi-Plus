@@ -76,11 +76,15 @@ def A(doc, text, indent=0.8):
 
 
 def CODE(doc, text):
-    for ln in text.split("\n"):
+    lines = text.split("\n")
+    for i, ln in enumerate(lines):
         p = doc.add_paragraph()
         p.paragraph_format.left_indent = Cm(1.0)
         p.paragraph_format.space_after = Pt(0)
         p.paragraph_format.line_spacing = 1.0
+        # 除最后一行外都 keep_with_next：整块代码不会被分页切断
+        if i < len(lines) - 1:
+            p.paragraph_format.keep_with_next = True
         r = p.add_run(ln)
         r.font.name = "Consolas"
         r._element.rPr.rFonts.set(qn("w:eastAsia"), "微软雅黑")
@@ -206,6 +210,48 @@ H2(doc, "2.3 W1 策略复现与评测基座")
 P(doc, "简历原文：「逐行复刻官方链路（345 维观测→MLP→20 维动作→PD 控制）；自建 MuJoCo 无头评测环境，"
        "实测 0.51 m/s 与官方一致；Isaac 回放 365 秒零跌倒」", 10, color=GRAY)
 
+H3(doc, "★ 必背：三个前置概念（URDF / 训练框架 / checkpoint）")
+P(doc, "面试官常从「官方给了你什么」问起。答案是一套三层：结构描述 + 训练代码 + 训练好的权重。", 10.5)
+
+P(doc, "① URDF —— 机器人的「身份证」", 11, True)
+P(doc, "Unified Robot Description Format，一个 XML 文件，只描述机器人的物理结构，不含任何控制逻辑。"
+      "里面定义两类东西：link（连杆：几何外形、质量、惯性张量）和 joint（关节：类型、父子连杆、旋转轴、"
+      "限位、以及驱动增益 Kp/Kd）。Mini Pi+ 的 URDF 就定义了那 20 个驱动关节——双腿各 6 个、双臂各 4 个。", 10.5, indent=0.4)
+P(doc, "我们的实际用法：官方给 URDF，但 MuJoCo 用 MJCF 格式，所以要转换（pi_plus.xml 就是转来的 MJCF）。"
+      "我在 sim2sim 里说「Kp/Kd 从 URDF 读」，指的就是这些增益写在描述文件里、不是我们调的。", 10.5, indent=0.4)
+Q(doc, "URDF 和 MJCF 有什么区别？")
+A(doc, "URDF 是 ROS 生态的通用格式，MJCF 是 MuJoCo 专用、功能更强（原生支持接触参数、执行器建模、场景组合）。"
+       "URDF 要靠转换脚本才能给 MuJoCo 用，转换会丢信息，所以转完一般还要手工补。")
+
+P(doc, "② 训练框架 —— 一条四层流水线", 11, True)
+CODE(doc, "Isaac Sim 4.5      仿真器：物理引擎 + 渲染（跑 4096 环境的那个）\n"
+          "      ↓\n"
+          "Isaac Lab 2.1      环境框架：包装成 Gym 接口（reset/step、观测拼接、\n"
+          "                   奖励计算、终止判定）\n"
+          "      ↓\n"
+          "legged_lab         任务层（高擎自己写的）：定义 pi_plus_amp_sym_flat 这个\n"
+          "                   具体任务——用哪个机器人、什么奖励、平地还是地形、\n"
+          "                   AMP 参考数据在哪\n"
+          "      ↓\n"
+          "rsl_rl             算法层：PPO 和 AMP 的实现（ActorCritic 网络、GAE、\n"
+          "                   判别器、优化器调度）")
+Q(doc, "这四层各自负责什么？你改了哪一层？")
+A(doc, "Isaac Sim 提供物理，Isaac Lab 提供 Gym 环境抽象，legged_lab 定义具体任务，rsl_rl 提供训练算法。"
+       "我改配置主要在 legged_lab 层（奖励权重、命令范围、地形参数），没动过 rsl_rl 的算法实现。")
+
+P(doc, "③ 三个预训练 checkpoint —— 官方的「训练存档」", 11, True)
+TBL(doc, ["文件", "迭代数", "说明"], [
+    ("model_27000.pt", "27000", "早期版本"),
+    ("model_30000_15.pt", "30000", "后缀 _15 是官方某种配置变体"),
+    ("model_40000.pt", "40000", "我们用的主基线"),
+], [4.5, 3.0, 7.0])
+P(doc, "每个 17 MB，装的是：actor + critic + AMP 判别器 + 三个优化器的动量状态 + 观测归一化统计。"
+      "注意不是只有策略——所以部署前必须导成 TorchScript（见 4.1）。", 10.5, indent=0.4)
+Q(doc, "三个 checkpoint 你怎么用的？")
+A(doc, "三个我都跑过完整的抗扰测试，结果完全一致（80 N 以下全存活、120 N 全跌倒），"
+       "说明这个结论不依赖某个特定 checkpoint。日常基线用 40000 那个。"
+       "这么做的目的是排除偶然性——只有一个模型测出边界可能是碰巧，三个一致说明是训练配置的固有性质。")
+
 H3(doc, "★ 必背：345 维观测是怎么组成的")
 CODE(doc, "每帧 69 维 × 5 帧历史 = 345 维\n"
           "  3  角速度（IMU gyro）\n"
@@ -235,6 +281,41 @@ A(doc, "三个原因：① 位置控制对模型误差更宽容——目标角�
 Q(doc, "Kp、Kd 的数值是多少？从哪来？")
 A(doc, "从 URDF 的 joint 定义里读（官方给的是 position control 的增益），各关节不同——"
        "大腿这种承重的刚度高、踝关节低一些。我没有手工调过，用的是官方值，因为要保证 sim2sim 和官方一致。")
+
+H3(doc, "★ 必背：三个环节各自的含义（观测构建 / PD 控制 / 动作映射）")
+P(doc, "简历里「逐行复刻官方链路的观测构建、PD 控制、动作映射」这三个词，是被追问的高危区。"
+      "它们其实是「策略与仿真器之间的三道翻译」。", 10.5)
+
+P(doc, "① 观测构建（observation construction）", 11, True)
+P(doc, "把仿真器内部散落的一堆数据，按固定顺序拼成一个向量喂给网络。仿真器里有的是："
+      "sensor 读的角速度、由四元数算出的重力投影、速度命令、关节角、关节速度、上一帧动作——"
+      "这些必须按训练时的顺序拼成 69 维，再叠 5 帧历史成 345 维。", 10.5, indent=0.4)
+P(doc, "★ 为什么必须逐行复刻：差一个位置，策略收到的输入语义就错位了（比如把角速度当成重力投影），"
+      "策略会立刻乱动甚至摔倒。所以「复刻」不是抄代码，是保证输入语义完全对齐。", 10.5, True, color=RED, indent=0.4)
+
+P(doc, "② PD 控制（PD control）", 11, True)
+P(doc, "策略输出的不是力矩，是目标关节角度。PD 控制器把目标角度换算成电机力矩指令："
+      "τ = Kp·(q_des − q) − Kd·q̇。Kp 是刚度（偏离目标多少就施加多大力矩拉回来），"
+      "Kd 是阻尼（转得越快反向力矩越大，防止过冲震荡）。", 10.5, indent=0.4)
+P(doc, "为什么必须有这一层：真实电机吃的是电流/力矩，它不理解「我要到 30 度」。"
+      "策略出位置目标、PD 负责跟踪，是人形运控的标准做法——对模型误差宽容，比直接出力矩安全。", 10.5, indent=0.4)
+
+P(doc, "③ 动作映射（action mapping）", 11, True)
+CODE(doc, "action = policy(obs)                        # 20 个连续值\n"
+          "action = clip(action, -100, 100)           # ① 裁剪，防输出爆炸\n"
+          "increment = action * 0.25                  # ② 缩放（action_scale）\n"
+          "q_des = default_dof_pos + increment        # ③ 叠加到默认站立姿态\n"
+          "q_des_mj = q_des[isaac_to_mujoco_idx]      # ④ 关节顺序映射 ★最易错")
+P(doc, "第 ④ 步是 sim2sim 的头号坑：Isaac 与 MuJoCo 的关节索引顺序不同（Isaac 的第 0 个可能是左髋偏航，"
+      "MuJoCo 的第 0 个可能是右髋俯仰）。差一个，机器人就会做出完全荒谬的动作——腿向后扭、手臂乱甩。"
+      "我第一版就踩过这个坑。", 10.5, indent=0.4)
+
+P(doc, "一句话总结（背这段）", 11, True)
+P(doc, "「这三件事是 sim2sim 一致性的全部内容：观测构建决定策略看到什么（345 维的拼装顺序和历史帧数必须"
+      "与训练一致）；动作映射决定策略输出怎么变成关节目标（缩放系数、默认姿态、关节索引顺序，差一个就乱动）；"
+      "PD 控制决定目标角度怎么变成力矩（策略不直接出力矩，PD 负责跟踪）。我逐行复刻官方脚本就是为了保证"
+      "这三件事语义完全一致——这样我的 MuJoCo 环境才能代表官方的 Isaac 环境。」",
+      10.5, True, color=GREEN, indent=0.4)
 
 H3(doc, "为什么自建无头评测环境")
 Q(doc, "官方不是有 sim2sim 脚本吗，为什么自己写一套？")
@@ -338,6 +419,20 @@ A(doc, "训练量：15000 vs 40000 迭代，样本量只有 37.5%。三档 check
        "（5000 追平→10000 反超→15000 零跌倒），如果补训到 40000 应该能追平。"
        "这是资源约束下的取舍——我选了先拿到可用策略做下游验证，而不是一步训练到位，"
        "因为项目核心价值在 Sim2Real 全链路而不只是训练本身。")
+
+H3(doc, "★ 高危追问：抗扰边界不应该是一个数吗？为什么给区间？")
+P(doc, "这是简历表述的歧义点，懂行的面试官一定会问。答案要讲清楚「术语定义」+「测量粒度」+「工程判断」三层。", 10.5)
+Q(doc, "抗扰边界不是一个阈值吗？为什么你说是 40–80 N？")
+A(doc, "边界确实是阈值——能扛住的最大推力，超过就必然摔。但我做的是三档离散测量："
+       "40 N 三次全存活、80 N 三次全跌倒，所以能确定的只有「真实边界落在 40 到 80 之间」"
+       "（比如可能是 55 N），这是一个区间估计，不是精确值。")
+A(doc, "要精确到具体数值需要二分查找——测 60，活了就测 70，倒了就测 65，三到四次能收敛到 ±5 N。"
+       "我没做，因为我这个实验的目的是做自训与官方的相对对比（同工具、同档位、同次数），"
+       "知道「低一档」就足以支撑结论，不值得为一个绝对值多花机时。"
+       "但如果要做真机安全边界标定，那就必须精确——那是安全指标，不能给区间。")
+P(doc, "这段话同时展示三件事：① 懂概念（边界是阈值）；② 知道测量粒度的影响（档位间隔决定精度）；"
+      "③ 有工程判断力（不为精度过度投入，但知道什么时候必须精确）。这是加分回答。",
+      10, True, color=GREEN, indent=0.4)
 
 # ---- 2.6 误差量化
 H2(doc, "2.6 W3 误差来源量化（已量化四项）")
@@ -463,11 +558,30 @@ A(doc, "一方面是显存（10.6 GB 到 24 GB 还有空间，但加上渲染/�
 H1(doc, "第四部分　工程专题（展示工程能力）")
 
 H2(doc, "4.1 策略导出（TorchScript）")
-Q(doc, "为什么要导出 TorchScript？")
-A(doc, "checkpoint 是训练态存档——里面有 actor、critic、判别器、三个优化器的动量、观测归一化统计，"
-       "而且反序列化需要 rsl_rl 这个库的定义（否则报 ModuleNotFoundError）。"
-       "TorchScript 只保留 actor 的前向计算，编译成独立可执行格式，"
-       "任何有 torch 的环境 torch.jit.load 就能跑。大小也从 17 MB 降到 1.3 MB（12 倍）。")
+P(doc, "这是「工程能力」类问题的高频点：简历写了「策略零微调迁移」，面试官会问迁移的载体是什么。", 10.5)
+Q(doc, "为什么要导出 TorchScript？直接用 checkpoint 不行吗？")
+A(doc, "直接用 checkpoint 会撞三堵墙。① 缺类定义——checkpoint 是 pickle 序列化的 Python 对象"
+       "（ActorCritic 类的实例），反序列化时要能 import 那个类；本地环境没装 rsl_rl 就直接报 "
+       "ModuleNotFoundError: No module named 'rsl_rl'（我实测撞过）。"
+       "② 体积臃肿 12 倍——17 MB 里塞着 critic、AMP 判别器、三个优化器的动量（Adam 的 m/v）、"
+       "观测归一化统计，推理时全用不上。"
+       "③ 格式依赖 torch 版本——pickle 对版本敏感，跨版本可能加载失败。")
+P(doc, "TorchScript 用 torch.jit.trace 把 actor 的前向计算录成计算图，一次性解决全部三个问题：", 10.5)
+CODE(doc, "import torch\n"
+          "scripted = torch.jit.trace(actor, example_obs)\n"
+          "torch.jit.save(scripted, 'policy.pt')     # 1.3 MB，自包含")
+TBL(doc, ["特性", "效果"], [
+    ("自包含计算图", "不需要原始类定义，torch.jit.load 直接开"),
+    ("只含 actor", "17 MB → 1.3 MB（12 倍）"),
+    ("格式稳定", "跨 torch 版本可用"),
+    ("可继续部署", "能转 ONNX / LibTorch(C++) / 量化到边缘设备"),
+], [4.0, 11.0])
+Q(doc, "torch.jit.trace 有什么局限？")
+A(doc, "trace 是「记录一次前向的执行轨迹」，所以网络里不能有数据依赖的控制流（比如 if x > 0），"
+       "否则只记录当时走的那条分支。我们的策略是纯 MLP 没有分支，所以 trace 完全够用。"
+       "如果网络带注意力或动态控制流，得用 torch.jit.script（解析源码）。")
+P(doc, "一句话总结：云上训练用 checkpoint（需要 rsl_rl），本地验证和部署用 TorchScript（自包含、1.3 MB）。",
+      10.5, True, color=GREEN, indent=0.4)
 
 H2(doc, "4.2 环境可复现（26 个技术问题）")
 Q(doc, "环境搭建遇到过什么问题？")
