@@ -390,23 +390,70 @@ Q(doc, "87–88% 的差距主要在哪？")
 A(doc, "速度上的差距。两个引擎对接触的处理不同，高速段（0.5 m/s 附近）姿态会有差异，"
        "低速段基本一致。另外 MuJoCo 里我加了一句地面摩擦覆盖的代码，这个和 Isaac 的接触参数也不完全等价。")
 
+H3(doc, "★ 必背：「平地 0.45 / 教室 0.44，达官方 87–88%」怎么理解")
+P(doc, "这句话是三个数字的相对关系，面试官会追问具体算法，要能当场算出来。", 10.5)
+CODE(doc, "测试条件完全一致：同一个 MuJoCo 环境、同样命令 0.5 m/s、同样 10–12 秒\n"
+          "\n"
+          "官方策略 model_40000：平地 0.51   教室 0.509  m/s\n"
+          "自训策略 model_14999：平地 0.45   教室 0.443  m/s\n"
+          "                        ↓            ↓\n"
+          "                    0.45/0.51    0.443/0.509\n"
+          "                     = 88.2%       = 87.0%")
+Q(doc, "命令是 0.5，为什么跑出 0.51 / 0.45？")
+A(doc, "策略不是精确的速度控制器——它跟踪的是平均前进速度，个别时刻会略快或略慢。"
+       "0.51 vs 0.50 只差 2%，是正常的跟踪偏差，不是 bug。关键是两个策略在同样条件下比较，"
+       "自训打到了官方的 88%。")
+Q(doc, "为什么不是 100%？")
+A(doc, "训练量。15000 vs 40000 迭代，样本量 37.5%。速度跟踪精度是练出来的——练得多误差就小。"
+       "三档 checkpoint 曲线（5000 追平→10000 反超→15000 零跌倒）显示还在上升期，补训应该能追平。")
+Q(doc, "为什么平地 0.45、教室 0.44 几乎一样？")
+A(doc, "说明课桌布局不构成阻碍。如果教室里掉到 0.3，那说明策略在狭窄空间里变保守了；"
+       "实际只差 0.007 m/s，说明它能正常穿过 1.6 米宽的中央过道。这是场景重建做得合理的旁证。")
+P(doc, "一句话：这两个数字的价值不在绝对值，而在「同引擎、同命令、同时长下，自训输出是官方的 87–88%」——"
+      "这是一个公平的横向对比。", 10.5, True, color=GREEN, indent=0.4)
+
 # ---- 2.5 W3 消融
 H2(doc, "2.5 W3 消融实验（自研工具链）")
 P(doc, "简历原文：「参数化注入推力脉冲与地面摩擦，测出抗扰边界（自训 40–80 N / 官方 80–120 N）；"
        "摩擦 0.4–1.2 三档全部零跌倒」", 10, color=GRAY)
 
-H3(doc, "★ 必背：扰动怎么注入的")
+H3(doc, "★ 必背：扰动怎么注入的（含可讲代码）")
+P(doc, "工具是参数化的：--push（牛顿）、--push_times（注入时刻）、--push_dur（持续时长）、"
+      "--friction（摩擦系数）、--sim_target（实验时长）、--tag（CSV 标签）。", 10.5)
 Q(doc, "推力扰动具体怎么实现的？")
-A(doc, "在 Isaac 里我给回放脚本加了两个参数：--push（牛顿）和 --push_times（注入时刻）。"
-       "实现方式是给机器人基座施加一个水平速度冲量：Δv = F × 冲量时长 / 整机质量，"
-       "整机质量在运行时从模型里读（10.98 kg）。选这个方案是因为 IsaacLab 这个版本没有直接加外力的 API，"
-       "而速度冲量在物理上等效，且是 Isaac Lab 官方评测的常用做法。"
-       "每次实验在 t=50/100/150 秒各推一次，每次持续 0.5 秒。")
+A(doc, "IsaacLab 这个版本没有直接施加外力的 API（apply_external_force_torque 不存在，实测报 AttributeError），"
+       "所以改用物理等效的「速度冲量」：按 Δv = F·t/m 算出基座速度跳变，直接写进去。"
+       "整机质量在运行时从模型里读（本项目 10.98 kg），所以 80 N × 0.5 s / 10.98 kg = 3.64 m/s 的横向跳变。")
+CODE(doc, "total_mass = float(robot.root_physx_view.get_masses().sum())      # 10.98 kg\n"
+          "dv = push_force * push_duration / total_mass                     # F·t/m\n"
+          "vel = robot.data.root_state_w[:, 7:13].clone()                   # 线速度+角速度\n"
+          "vel[0, 1] += dv                                                  # 横向 y 注入\n"
+          "robot.write_root_velocity_to_sim(vel)")
+P(doc, "为什么这个方案可信：Δp = m·Δv = F·t，速度跳变与瞬时冲量物理等效，且是 Isaac Lab 官方评测扰动的常用做法。"
+      "脚本启动时会打印实际算出的 Δv（如 [ABL] total mass 10.98 kg; dv per push = 1.821 m/s），方便核对。"
+      "注入时刻为 50/100/150 秒各一次、每次持续 0.5 秒——每档力度在同一起点同一时刻施加，结果才可比。",
+      10.5, indent=0.4)
+
 Q(doc, "摩擦怎么改的？")
-A(doc, "两个引擎分别处理：Isaac 侧用 root_physx_view 的 set_material_properties 改 articulation 的材质摩擦"
-       "（踩过一个坑：这个 API 在前端是 torch、索引必须在 CPU，调了好几次才对）；"
-       "MuJoCo 侧直接改 model.geom_friction —— 不过我后来发现 MuJoCo 侧的摩擦参数疑似没生效，"
-       "测出来 0.05 和 1.2 的结果完全一样，所以结论以 Isaac 侧数据为准。这一点我如实记录在项目文档里。")
+A(doc, "两个引擎两套做法。Isaac 侧用 PhysX 的材质 API，Read-Modify-Write 三步：")
+CODE(doc, "mat = robot.root_physx_view.get_material_properties()   # Read\n"
+          "mat = torch.as_tensor(mat, dtype=torch.float32).clone()\n"
+          "mat[..., 0] = friction; mat[..., 1] = friction         # Modify（静/动摩擦）\n"
+          "robot.root_physx_view.set_material_properties(         # Write\n"
+          "    mat.contiguous(), torch.tensor([0], dtype=torch.int32))   # ★索引必须在 CPU")
+P(doc, "这里踩了两个坑（讲出来显得有实战经验）：① 数据类型——前端是 torch，我先转 numpy 就报 "
+      "'numpy.ndarray object has no attribute to'；② 索引设备——索引张量必须在 CPU，否则报 "
+      "expected device -1, received device 0。", 10.5, indent=0.4)
+P(doc, "MuJoCo 侧直接改 model.geom_friction（遍历 geom，名字含 floor 或类型为 PLANE 的改成目标值）。"
+      "⚠ 但要如实说明：MuJoCo 侧这个参数疑似没生效——0.05 与默认 1.0 结果完全一样（4.504 m，三位小数一致），"
+      "怀疑是该 URDF 转 MJCF 后接触参数（solref/solimp）主导了接触行为。所以对外只报 Isaac 侧的摩擦结论，"
+      "MuJoCo 这条作废。", 10.5, indent=0.4)
+
+Q(doc, "结果怎么记录？")
+A(doc, "每档实验自动写一行 CSV：tag / 推力 / 摩擦 / 时长 / 重置次数 / 每次重置的回合长度 / 平均奖励。"
+       "例：b80,80.0,0.0,200,7,\"1999;515;1999;506;1999;491;1999\",0.0813。"
+       "从回合长度一眼可判：1999 是自然到期（40 秒走满），515/506/491 是被推倒（推力后约 10 秒终止）。"
+       "6 档力度全自动跑完，直接汇总成表——这是「工具」和「随便跑跑」的区别。")
 
 H3(doc, "★ 必背：边界怎么判定")
 Q(doc, "「40–80 N」这个边界是怎么得出的？")
