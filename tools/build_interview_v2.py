@@ -714,6 +714,52 @@ A(doc, "因为 iter 才是「学习」的单位——每次 iter 结束网络都
        "15000 iter 里有 14.7 亿步，数字太大不适合当进度。类比：健身不会说「做了 3000 次肌肉收缩」，"
        "而说「做了 5 组」——iter 就是那「5 组」。")
 
+H3(doc, "★ 必背：参数在哪里更新、什么时候更新（源码三层结构）")
+P(doc, "面试官问这个是在确认你懂 on-policy——采集和更新是分开的两段，不是边跑边学。", 10.5)
+P(doc, "参数存在哪：GPU 显存里的 tensor —— actor 权重、critic 权重、判别器权重、Adam 的 m/v。", 10.5, indent=0.4)
+
+P(doc, "三层代码结构（带行号，能报出来很有说服力）", 11, True)
+CODE(doc, "# runners/amp_on_policy_runner.py\n"
+          "for it in range(start_iter, tot_iter):          # 每个 iter\n"
+          "    with torch.inference_mode():                 # ★采集阶段：禁止建梯度图\n"
+          "        for _ in range(self.num_steps_per_env):  # 24 步\n"
+          "            actions = self.alg.act(obs, ...)     # 用当前策略采样\n"
+          "            obs, rewards, dones = self.env.step(actions)\n"
+          "            self.storage.add_transitions(...)    # 存进 buffer\n"
+          "    loss_dict = self.alg.update()                # ← 326 行：更新阶段入口\n"
+          "\n"
+          "# algorithms/amp_ppo.py\n"
+          "def update(self):                                # ← 224 行\n"
+          "    for epoch in range(5):                       # num_learning_epochs\n"
+          "        for batch in mini_batches:               # num_mini_batches = 4\n"
+          "            self.optimizer.zero_grad()           # ← 445 行：清梯度\n"
+          "            loss.backward()                      # 反向传播\n"
+          "            clip_grad_norm_(..., 1.0)            # ← 458 行：梯度裁剪\n"
+          "            self.optimizer.step()                # ★ 459 行：参数真正被改（20 次/iter）")
+
+P(doc, "时间线", 11, True)
+CODE(doc, "iter 开始\n"
+          "├─ 采集阶段（约 2 秒）★ 参数完全冻结：24 步 × 4096 环境，同一策略版本\n"
+          "├─ 更新阶段（约 0.5 秒）★ 参数被改 20 次：5 epoch × 4 batch\n"
+          "└─ iter 结束 → 下一个 iter 用新参数采集")
+
+Q(doc, "采集的时候参数会变吗？")
+A(doc, "不会。整个采集包在 torch.inference_mode() 里——不只是省显存，它明确禁止建梯度图，参数绝对冻结。"
+       "所以 24 步里的所有决策都来自同一个策略版本。这也是 rollout 不能太长的根本原因："
+       "如果采 128 步，后 100 步的数据还是这个策略产生的，但更新时策略已经变了，数据就过时了。")
+
+Q(doc, "为什么同一个 iter 里能连续更新 20 次不会跑偏？")
+A(doc, "因为 PPO 的 clip 限制单次更新幅度：概率比 r = π_new/π_old 偏离超过 ±20%（clip_param=0.2）就裁剪，"
+       "梯度归零。所以 20 次连续梯度下降是安全的——如果没有 clip，20 次会把策略推飞。"
+       "另外还有梯度裁剪（max_grad_norm=1.0）和自适应学习率（按 KL 0.01 调整）三层保护。")
+
+P(doc, "一句话总结（背这段）", 11, True)
+P(doc, "「参数在 GPU 显存里，是 actor/critic/判别器的权重。更新分两阶段：采集阶段 4096 环境跑 24 步、"
+      "参数完全冻结（代码整个包在 inference_mode 里）；然后进入更新阶段，用这 9.8 万条数据做 "
+      "5 epoch × 4 mini-batch 共 20 次 optimizer.step()，每次之前清梯度、做梯度裁剪。"
+      "更新完立刻用于下一轮采集——这就是 on-policy：数据必须由当前参数产生。"
+      "20 次连续更新不会跑偏，靠的是 clip 限制单次幅度。」", 10.5, True, color=GREEN, indent=0.4)
+
 H3(doc, "★ 必背：「每 iter = 4096 环境 × 24 步采样」怎么理解（含换算）")
 P(doc, "一个 iter（iteration）是 PPO 的一次「采集 → 更新」循环：先让所有环境跑一段收集数据，再用这批数据训网络。", 10.5)
 CODE(doc, "num_envs          = 4096   并行环境数\n"
