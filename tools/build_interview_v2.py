@@ -239,6 +239,80 @@ Q(doc, "这四层各自负责什么？你改了哪一层？")
 A(doc, "Isaac Sim 提供物理，Isaac Lab 提供 Gym 环境抽象，legged_lab 定义具体任务，rsl_rl 提供训练算法。"
        "我改配置主要在 legged_lab 层（奖励权重、命令范围、地形参数），没动过 rsl_rl 的算法实现。")
 
+H3(doc, "★ 必背：Isaac Lab 的 Gym 接口到底做了什么（会被深挖）")
+P(doc, "这是「环境框架」这四个字背后的全部内容。核心作用：把 4096 并行的 GPU 物理仿真，"
+      "包装成 RL 算法认识的标准接口——算法和仿真器靠这个接口解耦。", 10.5)
+CODE(doc, "obs, info = env.reset()\n"
+          "while True:\n"
+          "    obs, reward, terminated, truncated, info = env.step(action)   # Gymnasium 标准\n"
+          "    if terminated or truncated:\n"
+          "        obs, info = env.reset()")
+
+P(doc, "① reset() —— 把环境放回起点", 11, True)
+CODE(doc, "def reset(self, env_ids):\n"
+          "    self.command_generator.reset(env_ids)   # 重新采样速度命令\n"
+          "    self.episode_length_buf[env_ids] = 0    # 计时归零\n"
+          "    # 关节回默认站姿、速度清零、基座回出生高度 0.39 m、清空观测历史")
+P(doc, "★ 关键：不是全部重置，只重置终止的那几个（env_ids）。4096 个环境异步跑、各自计时——"
+      "这是并行训练效率的来源。命令的随机采样范围在配置里（vx 范围 -0.5~1.0、每 3–5 秒重采样）——"
+      "这就是演示时机器人自己乱走的原因，也是我在相机录制脚本里把它改成 9999 秒才让机器人持续前进的原因。",
+      10.5, indent=0.4)
+
+P(doc, "② step() —— 一次完整的前进（六步流水线）", 11, True)
+CODE(doc, "输入：20 维动作（4096×20 张量）\n"
+          "  ↓ ① 动作映射：裁剪[-100,100] → ×0.25 → +默认姿态 → 索引重排\n"
+          "  ↓ ② PD 控制 + 物理推进 × decimation(10) 次 → 共 20ms → 控制 50Hz\n"
+          "  ↓ ③ 观测拼装：69 维/帧 × 5 帧历史 = 345 维\n"
+          "  ↓ ④ 奖励计算：任务奖励 + AMP 风格奖励\n"
+          "  ↓ ⑤ 终止判定（摔倒？超时？）\n"
+          "  ↓ ⑥ 对终止的环境自动 reset(env_ids)\n"
+          "输出：(obs, reward, reset_buf, extras)")
+
+P(doc, "③ 观测拼接：actor 与 critic 分组", 11, True)
+TBL(doc, ["观测项", "内容", "维度"], [
+    ("base_ang_vel", "IMU 角速度", "3"),
+    ("projected_gravity", "重力在机体系投影", "3"),
+    ("velocity_commands", "vx / vy / yaw 命令", "3"),
+    ("joint_pos", "关节角 − 默认姿态", "20"),
+    ("joint_vel", "关节速度", "20"),
+    ("last_action", "上一帧动作", "20"),
+    ("合计", "× history_length 5 帧", "69→345"),
+], [4.5, 7.0, 3.0])
+P(doc, "★ 两个关键机制：① actor_obs 和 critic_obs 分开——actor 只能看真实传感器能测的（不能作弊），"
+      "critic 可以看特权信息（真实速度、接触力），这是 Asymmetric Actor-Critic；"
+      "② 顺序即契约——这六项的顺序写死在配置里，改了 checkpoint 就不匹配（输入语义错位），"
+      "这也是 sim2sim 必须逐行复刻的根本原因。", 10.5, indent=0.4)
+
+P(doc, "④ 奖励计算：20 多个 term 的加权和", 11, True)
+P(doc, "任务奖励（正向）：速度跟踪 2.5、转向跟踪 2.5", 10.5, indent=0.4)
+P(doc, "正则惩罚（负向）：termination_penalty −200（摔倒重罚）、body_orientation −2、"
+      "feet_slide −0.25、feet_force −3e-3、dof_pos_limits −2、energy −1e-3、action_rate −0.01、"
+      "undesired_contacts −1（小腿/肩/肘/躯干不该被碰）", 10.5, indent=0.4)
+CODE(doc, "总奖励 = Σ(weight × func(...)) × dt  +  amp_reward_coef(0.4) × 判别器风格奖励")
+P(doc, "看权重能读出设计意图：termination_penalty −200 是「极度怕摔」，feet_slide −0.25 是「轻微引导」。",
+      10.5, indent=0.4)
+
+P(doc, "⑤ 终止判定：terminated 与 truncated 必须分开", 11, True)
+CODE(doc, "def check_reset(self):\n"
+          "    # 真终止：躯干/小腿/肩/肘触地受力 > 1.0 N\n"
+          "    reset_buf = 接触力超阈值\n"
+          "    # 截断：回合步数达到上限 2000 步（40 秒）\n"
+          "    time_out_buf = self.episode_length_buf >= self.max_episode_length\n"
+          "    return reset_buf, time_out_buf        # 两个分开返回")
+TBL(doc, ["", "terminated（真终止）", "truncated（截断）"], [
+    ("触发", "躯干/小腿/肩/肘受力 > 1 N", "episode_length ≥ 2000 步（40 s）"),
+    ("含义", "失败，摔了", "正常到期，不是失败"),
+    ("价值估计", "bootstrap=False（不引导后续）", "bootstrap=True（继续引导）"),
+], [2.0, 6.5, 6.5])
+P(doc, "★ 这就是「365 秒零跌倒」的判定基础：看每次重置时的回合长度——1999→0 是走满 40 秒（truncated），"
+      "515→0 是中途摔倒（terminated）。9 次重置全是 1999→0，所以零跌倒。数字本身就说明问题，不依赖看视频。",
+      10.5, True, color=GREEN, indent=0.4)
+
+Q(doc, "为什么要区分 terminated 和 truncated？")
+A(doc, "因为对价值估计的影响不同。真终止是「这个状态已经没用了」，后续价值要归零（bootstrap=False）；"
+       "截断是「时间到了但状态还在正常延续」，应该继续估计后续价值（bootstrap=True）。"
+       "混在一起会让 critic 学到错误的目标——把「走满 40 秒」误标成失败。")
+
 P(doc, "③ 三个预训练 checkpoint —— 官方的「训练存档」", 11, True)
 TBL(doc, ["文件", "迭代数", "说明"], [
     ("model_27000.pt", "27000", "早期版本"),
