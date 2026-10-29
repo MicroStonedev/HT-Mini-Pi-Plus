@@ -319,12 +319,62 @@ TBL(doc, ["文件", "迭代数", "说明"], [
     ("model_30000_15.pt", "30000", "后缀 _15 是官方某种配置变体"),
     ("model_40000.pt", "40000", "我们用的主基线"),
 ], [4.5, 3.0, 7.0])
-P(doc, "每个 17 MB，装的是：actor + critic + AMP 判别器 + 三个优化器的动量状态 + 观测归一化统计。"
+P(doc, "每个 17 MB，装的是：actor + critic + AMP 判别器 + 优化器状态 + 观测归一化统计。"
       "注意不是只有策略——所以部署前必须导成 TorchScript（见 4.1）。", 10.5, indent=0.4)
 Q(doc, "三个 checkpoint 你怎么用的？")
 A(doc, "三个我都跑过完整的抗扰测试，结果完全一致（80 N 以下全存活、120 N 全跌倒），"
        "说明这个结论不依赖某个特定 checkpoint。日常基线用 40000 那个。"
        "这么做的目的是排除偶然性——只有一个模型测出边界可能是碰巧，三个一致说明是训练配置的固有性质。")
+
+H3(doc, "★ 必背：checkpoint 里到底装了什么（17 MB 的构成）")
+P(doc, "源码依据：rsl_rl 的 AmpOnPolicyRunner.save()（amp_on_policy_runner.py:461）。"
+      "⚠ 注意：不是「三个优化器」，是「一个 Adam 优化器管三个参数组」——这个细节说错会被懂 rsl_rl 的面试官戳穿。",
+      10.5)
+CODE(doc, 'saved_dict = {\n'
+          '    "model_state_dict":         policy.state_dict(),         # ① actor + critic\n'
+          '    "optimizer_state_dict":     optimizer.state_dict(),      # ④ Adam 动量（3 个参数组）\n'
+          '    "discriminator_state_dict": discriminator.state_dict(),  # ③ AMP 判别器\n'
+          '    "amp_normalizer":           amp_normalizer,              # ⑤ AMP 奖励归一化\n'
+          '    "iter": current_learning_iteration, "infos": infos,\n'
+          '    # 若开 empirical_normalization：\n'
+          '    "obs_norm_state_dict", "privileged_obs_norm_state_dict"\n'
+          '}')
+
+TBL(doc, ["组件", "作用", "训练时", "推理时"], [
+    ("① actor", "观测 345 维 → 动作 20 维（MLP 512/256/128 + 可学 log_std）", "需要", "★ 需要"),
+    ("② critic", "观测 → 价值 V(s)，算优势 A = 回报 − V 用", "需要", "不需要"),
+    ("③ AMP 判别器", "状态-动作 → 风格分数（trunk + amp_linear 两段）", "需要", "不需要"),
+    ("④ 优化器状态", "Adam 的 m（一阶动量）/ v（二阶动量），每个参数两份", "续训必需", "不需要"),
+    ("⑤ 归一化统计", "obs 标准化的 running mean/var + AMP 奖励尺度的 mean/var", "续训必需", "★ 需要"),
+], [2.6, 7.4, 2.0, 2.0])
+
+P(doc, "一个 Adam 管三个参数组（源码 amp_ppo.py:124-130）", 11, True)
+CODE(doc, 'params = [\n'
+          '    {"params": policy.parameters(),                    "name": "policy"},\n'
+          '    {"params": discriminator.trunk.parameters(),       "weight_decay": 5e-3},\n'
+          '    {"params": discriminator.amp_linear.parameters(),  "weight_decay": 1e-1},\n'
+          ']\n'
+          'optimizer = optim.Adam(params, lr=1e-3)   # 一个优化器，三组参数')
+
+P(doc, "体积账单（17 MB 是怎么来的）", 11, True)
+TBL(doc, ["内容", "估算", "说明"], [
+    ("actor + critic 权重", "~2.8 MB", "各约 344k 参数 × 4 字节"),
+    ("AMP 判别器权重", "~0.5 MB", "trunk + 输出头"),
+    ("Adam 动量（m + v × 814k 参数）", "~6.5 MB", "★ 最占空间的一块"),
+    ("归一化统计 + 序列化开销", "< 1 MB", "345 维的 mean/var + pickle 元数据"),
+], [6.0, 3.0, 5.5])
+P(doc, "结论：一半以上是优化器状态——这直接说明为什么推理用不上、为什么 TorchScript 只有 1.3 MB（只留 actor）。",
+      10.5, True, color=GREEN, indent=0.4)
+
+Q(doc, "为什么 checkpoint 必须存优化器状态和归一化统计？")
+A(doc, "两个都会导致「权重没变但行为崩了」。① 优化器动量是 Adam 的「方向记忆」，续训时不带它就等于让 Adam 失忆，"
+       "前几百步会剧烈震荡，可能把已经训好的策略搞坏；② 归一化统计决定输入尺度，"
+       "如果续训时重新统计，策略收到的输入分布突变，权重没变但行为完全不同。"
+       "所以部署时也必须带 normalizer——只导 actor 权重是不够的。")
+
+Q(doc, "为什么部署不需要 critic 和判别器？")
+A(doc, "它们是训练期专用。critic 只用于算优势 A = 回报 − V(s) 来更新策略；判别器只用于产生风格奖励。"
+       "推理时策略只需要 obs → action 这一条前向路径，所以 TorchScript 里只有 actor（1.3 MB 对比 17 MB）。")
 
 H3(doc, "★ 必背：345 维观测是怎么组成的")
 CODE(doc, "每帧 69 维 × 5 帧历史 = 345 维\n"
@@ -785,7 +835,7 @@ Q(doc, "为什么要导出 TorchScript？直接用 checkpoint 不行吗？")
 A(doc, "直接用 checkpoint 会撞三堵墙。① 缺类定义——checkpoint 是 pickle 序列化的 Python 对象"
        "（ActorCritic 类的实例），反序列化时要能 import 那个类；本地环境没装 rsl_rl 就直接报 "
        "ModuleNotFoundError: No module named 'rsl_rl'（我实测撞过）。"
-       "② 体积臃肿 12 倍——17 MB 里塞着 critic、AMP 判别器、三个优化器的动量（Adam 的 m/v）、"
+       "② 体积臃肿 12 倍——17 MB 里塞着 critic、AMP 判别器、Adam 的动量状态（每个参数存 m/v 两份），"
        "观测归一化统计，推理时全用不上。"
        "③ 格式依赖 torch 版本——pickle 对版本敏感，跨版本可能加载失败。")
 P(doc, "TorchScript 用 torch.jit.trace 把 actor 的前向计算录成计算图，一次性解决全部三个问题：", 10.5)
