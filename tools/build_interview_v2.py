@@ -458,9 +458,57 @@ CODE(doc, "action = policy(obs)                        # 20 个连续值\n"
           "increment = action * 0.25                  # ② 缩放（action_scale）\n"
           "q_des = default_dof_pos + increment        # ③ 叠加到默认站立姿态\n"
           "q_des_mj = q_des[isaac_to_mujoco_idx]      # ④ 关节顺序映射 ★最易错")
-P(doc, "第 ④ 步是 sim2sim 的头号坑：Isaac 与 MuJoCo 的关节索引顺序不同（Isaac 的第 0 个可能是左髋偏航，"
-      "MuJoCo 的第 0 个可能是右髋俯仰）。差一个，机器人就会做出完全荒谬的动作——腿向后扭、手臂乱甩。"
+P(doc, "第 ④ 步是 sim2sim 的头号坑：Isaac 与 MuJoCo 的关节索引顺序不同。差一个，机器人就会做出完全荒谬的动作。"
       "我第一版就踩过这个坑。", 10.5, indent=0.4)
+
+H3(doc, "★ 必背：两个引擎的关节顺序为什么不同（真实对照表）")
+P(doc, "MuJoCo 的顺序（从 pi_plus.xml 读出，去掉 floating base）——按「左右肢体」分组：", 10.5)
+CODE(doc, " 0 l_hip_pitch      10 r_hip_pitch\n"
+          " 1 l_hip_roll       11 r_hip_roll\n"
+          " 2 l_thigh          12 r_thigh\n"
+          " 3 l_calf           13 r_calf\n"
+          " 4 l_ankle_pitch    14 r_ankle_pitch\n"
+          " 5 l_ankle_roll     15 r_ankle_roll\n"
+          " 6 l_shoulder_pitch 16 r_shoulder_pitch\n"
+          " 7 l_shoulder_roll  17 r_shoulder_roll\n"
+          " 8 l_upper_arm      18 r_upper_arm\n"
+          " 9 l_elbow          19 r_elbow\n"
+          "    └── 左腿6 + 左臂4 ──┘   └── 右腿6 + 右臂4 ──┘")
+P(doc, "Isaac 的顺序（从映射数组反推）——按「关节类型层」分组：", 10.5)
+CODE(doc, " 0 l_hip_pitch      10 r_thigh\n"
+          " 1 l_shoulder_pitch 11 r_upper_arm\n"
+          " 2 r_hip_pitch      12 l_calf\n"
+          " 3 r_shoulder_pitch 13 l_elbow\n"
+          " 4 l_hip_roll       14 r_calf\n"
+          " 5 l_shoulder_roll  15 r_elbow\n"
+          " 6 r_hip_roll       16 l_ankle_pitch\n"
+          " 7 r_shoulder_roll  17 r_ankle_pitch\n"
+          " 8 l_thigh          18 l_ankle_roll\n"
+          " 9 l_upper_arm      19 r_ankle_roll")
+P(doc, "★ 只有第 0 个碰巧一样，第 1 个就完全不同（MuJoCo 是 l_hip_roll，Isaac 是 l_shoulder_pitch）。", 10.5, True, color=RED, indent=0.4)
+
+P(doc, "所以需要两个方向的映射数组（项目真实代码）", 11, True)
+CODE(doc, "# 策略输出(Isaac顺序) → MuJoCo 顺序\n"
+          "ISAAC_TO_MUJOCO_IDX = [0, 4, 8, 12, 16, 18, 1, 5, 9, 13,\n"
+          "                       2, 6, 10, 14, 17, 19, 3, 7, 11, 15]\n"
+          "# 从 MuJoCo 读状态 → 拼 Isaac 顺序的观测\n"
+          "MUJOCO_TO_ISAAC_IDX = [0, 6, 10, 16, 1, 7, 11, 17, 2, 8,\n"
+          "                       12, 18, 3, 9, 13, 19, 4, 14, 5, 15]\n"
+          "\n"
+          "# 观测：dof_pos[MUJOCO_TO_ISAAC_IDX]     ← 重排成 Isaac 顺序\n"
+          "# 动作：target[ISAAC_TO_MUJOCO_IDX]      ← 重排成 MuJoCo 顺序")
+
+P(doc, "为什么两个引擎顺序不同（根源）", 11, True)
+TBL(doc, ["", "排列依据"], [
+    ("MuJoCo（MJCF）", "按 body 树遍历顺序——从根往下逐个 body，每个 body 的关节依次编号，所以左边整条链先排完"),
+    ("Isaac（URDF）", "按关节在 URDF 里的声明顺序，通常按「关节类型」写（所有 hip_pitch 一起、所有 hip_roll 一起）"),
+], [4.0, 11.0])
+P(doc, "根本原因：MJCF 以运动树为骨架，URDF 以关节为条目——两套格式的组织哲学不同。", 10.5, indent=0.4)
+
+Q(doc, "不映射会怎样？")
+A(doc, "现象不是「走不好」，而是「动作完全不像走路」——腿向后扭、手臂乱甩、立刻摔倒。"
+       "因为策略说「左髋偏航转 10 度」，MuJoCo 执行成了「左胯俯仰转 10 度」；"
+       "策略说「右大腿抬 30 度」，MuJoCo 以为「右臂上抬 30 度」。第一次遇到很难立刻想到是索引问题。")
 
 P(doc, "一句话总结（背这段）", 11, True)
 P(doc, "「这三件事是 sim2sim 一致性的全部内容：观测构建决定策略看到什么（345 维的拼装顺序和历史帧数必须"
