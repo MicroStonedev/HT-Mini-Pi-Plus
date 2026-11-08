@@ -274,7 +274,23 @@ def live_main(args):
             self._steps = 0
 
         def start_ros_handlers(self):
-            super().start_ros_handlers()
+            # QoS 兼容补丁: hightorque_midware 以 BEST_EFFORT 发布 /joint_states 和 /imu,
+            # 框架默认 RELIABLE 订阅不兼容(零消息, 卡在缓冲等待)。
+            # 临时包装 create_subscription, 仅对 JointState/Imu 换用传感器 QoS(对两种发布都兼容)。
+            from rclpy.qos import qos_profile_sensor_data
+            from sensor_msgs.msg import Imu as _ImuMsg, JointState as _JointStateMsg
+            _orig_create = self.create_subscription
+
+            def _create_sensor_aware(msg_type, topic, cb, qos, **kw2):
+                if msg_type in (_JointStateMsg, _ImuMsg):
+                    return _orig_create(msg_type, topic, cb, qos_profile_sensor_data, **kw2)
+                return _orig_create(msg_type, topic, cb, qos, **kw2)
+
+            self.create_subscription = _create_sensor_aware
+            try:
+                super().start_ros_handlers()
+            finally:
+                self.create_subscription = _orig_create
             walk = LabWalkAgent(
                 logdir,
                 joint_pos_fns=lambda: self.joint_pos_,
