@@ -86,3 +86,49 @@ python run_piplus_walk.py --nodryrun --kpkd_factor 0.7
 | 关节猛跳一下 | joint_map/signs 错 → 停止，回第 4 层核对 |
 | 站立发抖 | `--kpkd_factor 0.7`；仍抖 → 降 `--startup-step`，查 IMU 方向 |
 | 缓慢瘫软 | 力矩裁剪过强（见风险 1），或电池电压不足 |
+
+---
+
+## 七、真机实测踩到的新坑（2026-11-08 补充）
+
+### 坑 A：ROS1 / ROS2 双栈争抢通信板（最致命）
+**症状**：ROS2 midware 卡在 `error_run_state = 0`，读不到电机；反复 `SerialException ... (device disconnected?)` 后段错误（exit -11）；`/joint_states` 零消息。
+**根因**：桌面自启动 `~/.config/autostart/sim2real.sh.desktop` 会拉起 ROS1 官方栈（`roslaunch sim2real_master pi_plus_orin.launch`）。当 IMU 打不开时 `sim2real_master_node` 段错误进入崩溃循环，但其 `lr_control_node` **持续独占 ttyACM0-6**，ROS2 栈抢不到通信板。
+**检查**：`sudo fuser -v /dev/ttyACM0`，若同时出现 `sim2real_master` 与 `hightorque_midw` 即是此坑。
+**解决**：停掉 ROS1 栈（`pkill -f roslaunch; pkill -f lr_control; pkill -f rosmaster`），再启 ROS2 bringup。恢复官方栈：`roslaunch sim2real_master pi_plus_orin.launch`。
+
+### 坑 B：换电池后串口枚举顺序改变
+**症状**：`yesense_imu_node: Unable to open serial port: /dev/ttyUSB0`（IMU 变成 `/dev/ttyUSB1`）。
+**解决**：冷启动（长按电源键关机 → 断开电池 10 秒 → 接回 → 开机）恢复枚举顺序。若长期存在，建议加 udev 规则按 CP2102N 序列号固定符号链接。
+
+### 坑 C：通信板固件挂死
+**症状**：USB 枚举正常（7 个 ttyACM），但协议查询无响应（读不到 CANboard 版本）。
+**解决**：`sudo bash /USB_RES.sh`（高擎自带，GPIO PX.07 硬件复位）；无效则必须冷启动。
+
+### 坑 D：joy_linux_node 句柄失效
+**症状**：`/dev/input/js0` 存在且 `joy_node` 打印 "Opened joystick"，但 `/joy` 零消息。
+**验证**：可直接读设备确认硬件是否在发数据（6 秒应有若干事件包）。
+**解决**：`kill joy_linux_node` 后重启该节点即可（重新打开设备句柄）。
+
+### 坑 E：IMU 偶发零范数四元数
+**症状**：策略推理时抛 `ZeroDivisionError: as_rotation_matrix ... zero norm`（vendor 的 `quat_rotate_inverse` 不做校验）。
+**解决**：运行器已内置 `safe_imu_obs`：四元数模长偏离 1 超过 0.1 即判为无效帧，沿用上一帧有效值。
+
+### 坑 F：dryrun 仍然申请了电机控制权
+**症状**：dryrun 日志出现 `Motor control granted: UUID=...`，电机被切到阻尼态。
+**原因**：`HightorqueNode.start_ros_handlers()` 末尾无条件调用 `_request_motor_control()`。
+**解决**：运行器已重写该方法——dryrun 下跳过申请（零侵入）；dryrun 下也不发任何电机命令（`send_action` 调用被跳过）。
+
+## 八、dryrun 验收记录（2026-11-08 实测通过）
+
+```
+Requesting control for 20 motors: [0..19]      ← 均可在真机复现（--nodryrun 才有）
+[agent] actor.onnx 输入 obs('batch', 345)
+[WALK] step=2500 |act|=6.19 act范围[-1.94,2.42]
+       重力投影=[0.70,-0.03,-0.71] max关节偏差=3.215rad @l_elbow_joint
+```
+
+- `/joint_states` 真实角度（454 Hz）、`/imu`（47 Hz）、`/joy`（20 Hz）三路数据齐全
+- 关节映射端到端验证：sim 索引 9 = `l_elbow_joint`，冷启动日志报 2.015 rad，与 `/joint_states` 实测 2.015 一致
+- 电机状态 `22 idle, 0 occupied, 0 fault`（硬件健康）
+- 重力投影为**单位向量**且与旋转矩阵法独立交叉验证一致；坐姿躯干后仰约 45°，故不是 [0,0,-1]（绝对判据需直立/吊装时再做）
