@@ -153,6 +153,15 @@ class ObsBuilder:
         return np.clip(self.history, -CLIP_OBS, CLIP_OBS)
 
 
+def project_gravity(q_wxyz) -> np.ndarray:
+    """由姿态四元数(w,x,y,z)计算体系重力投影 R^T·[0,0,-1]（单位向量）。"""
+    q = np.asarray(q_wxyz, dtype=np.float64)
+    q = q / np.linalg.norm(q)
+    w, qv = q[0], q[1:]
+    u = np.array([0.0, 0.0, -1.0])
+    return (u * (2.0 * w * w - 1.0) - np.cross(qv, u) * w * 2.0 + qv * np.dot(qv, u) * 2.0)
+
+
 def cmd_from_joystick(joy, x_scale, y_scale, yaw_scale, deadzone):
     """摇杆 -> 速度命令(方向约定与官方 WalkAgent 一致: ly 前进, -lx 左移, -rx 左转)。"""
     def dz(v):
@@ -272,6 +281,8 @@ def live_main(args):
             self._prev_r1 = False
             self._prev_l1 = False
             self._steps = 0
+            self._last_imu = (np.zeros(3, dtype=np.float32),
+                              np.array([0.0, 0.0, -1.0], dtype=np.float32))
 
         def start_ros_handlers(self):
             # QoS 兼容补丁: hightorque_midware 以 BEST_EFFORT 发布 /joint_states 和 /imu,
@@ -295,7 +306,7 @@ def live_main(args):
                 logdir,
                 joint_pos_fns=lambda: self.joint_pos_,
                 joint_vel_fns=lambda: self.joint_vel_,
-                imu_fns=self._get_imu_state_obs,
+                imu_fns=self.safe_imu_obs,
                 x_scale=args.x_scale, y_scale=args.y_scale,
                 yaw_scale=args.yaw_scale, deadzone=args.deadzone)
             self.walk_agent = walk
@@ -312,21 +323,53 @@ def live_main(args):
             self.get_logger().info(
                 f"[{ROBOT_CLASS_NAME}] 关节表已注册; 状态机: 冷启动 -> R1 进行走走 | L1 回冷启动")
 
+        def _request_motor_control(self):
+            """dryrun 下不申请电机控制权(零侵入: 不占用电机会话, 不改变电机阻尼状态)。"""
+            if self.dryrun:
+                self.get_logger().warn(
+                    "dryrun: 跳过 request_control —— 不占用电机会话, 电机保持原状态")
+                self.control_uuid = None
+                return
+            super()._request_motor_control()
+
+        def safe_imu_obs(self):
+            """IMU 观测(带有效性校验): yesense 偶尔发零范数四元数, 直接算会抛异常。
+            无效帧沿用上一帧有效值; 从未收到有效帧时用 [0,0,-1]/零角速度兜底。"""
+            with self._sensor_state_lock:
+                imu = getattr(self, "torso_imu_buffer", None)
+            if imu is None:
+                return self._last_imu
+            q = np.array([imu.orientation.w, imu.orientation.x,
+                          imu.orientation.y, imu.orientation.z], dtype=np.float64)
+            n = float(np.linalg.norm(q))
+            if not np.isfinite(q).all() or abs(n - 1.0) > 0.1:
+                return self._last_imu          # 无效帧: 用上一帧
+            q /= n
+            g = project_gravity(q)
+            ang = np.array([imu.angular_velocity.x, imu.angular_velocity.y,
+                            imu.angular_velocity.z], dtype=np.float32)
+            if not np.isfinite(ang).all():
+                ang = self._last_imu[0]
+            self._last_imu = (ang.astype(np.float32), g.astype(np.float32))
+            return self._last_imu
+
         def main_loop(self):
             joy = self.joy_stick_data
             r1 = bool(joy.R1)
             l1 = bool(joy.L1)
             if self.state == "COLD_START":
                 action, done = self.cold_agent.step()
-                if r1 and not self._prev_r1:
+                # dryrun 里电机不动 -> 冷启动永远收敛不了, 自动进入 WALK 以验证策略推理
+                auto_walk = self.dryrun and self._steps >= 100
+                if (r1 and not self._prev_r1) or auto_walk:
                     self.walk_agent.reset()
                     self.active = self.walk_agent
                     self.state = "WALK"
-                    self.get_logger().warn("R1: 切换到行走策略(观测历史已清零, 建议零速起步)")
-                elif done and self._steps % 100 == 0:
-                    self.get_logger().info("冷启动已到位, 按 R1 进入行走")
+                    self.get_logger().warn(
+                        "dryrun 自动进入 WALK(冷启动无法收敛, 属预期); 观测历史已清零"
+                        if auto_walk else "R1: 切换到行走策略(观测历史已清零, 建议零速起步)")
             else:  # WALK
-                if l1 and not self._prev_l1:
+                if l1 and not self._prev_l1 and not self.dryrun:
                     self.active = self.cold_agent
                     self.state = "COLD_START"
                     self.get_logger().warn("L1: 回到冷启动")
@@ -337,16 +380,29 @@ def live_main(args):
                     action, _ = self.walk_agent.step(cmd)
             self._prev_r1, self._prev_l1 = r1, l1
             self._steps += 1
-            self.send_action(action,
-                             action_offset=self.active.action_offset,
-                             action_scale=self.active.action_scale,
-                             p_gains=self.active.p_gains,
-                             d_gains=self.active.d_gains)
-            if self._steps % 250 == 0:
+            if self.dryrun:
+                # dryrun: 不发任何电机命令(连假话题也不发), 只记录
+                self.action[:] = action
+            else:
+                self.send_action(action,
+                                 action_offset=self.active.action_offset,
+                                 action_scale=self.active.action_scale,
+                                 p_gains=self.active.p_gains,
+                                 d_gains=self.active.d_gains)
+            if self._steps % 100 == 0:
                 err = np.abs(self.joint_pos_ - DEFAULT_DOF_POS)
+                g = self.walk_agent.obs_builder.history[-66:-63]
                 self.get_logger().info(
-                    f"[{self.state}] step={self._steps} |obs|={np.linalg.norm(self.walk_agent.obs_builder.history):.1f} "
-                    f"|act|={np.linalg.norm(action):.2f} max关节偏差={err.max():.3f}rad @{SIM_JOINT_NAMES[int(err.argmax())]}")
+                    f"[{self.state}] step={self._steps} |act|={np.linalg.norm(action):.2f} "
+                    f"act范围[{action.min():.2f},{action.max():.2f}] "
+                    f"重力投影=[{g[0]:.2f},{g[1]:.2f},{g[2]:.2f}] "
+                    f"max关节偏差={err.max():.3f}rad @{SIM_JOINT_NAMES[int(err.argmax())]}")
+                if not self.dryrun:
+                    self.send_action(action,
+                                     action_offset=self.active.action_offset,
+                                     action_scale=self.active.action_scale,
+                                     p_gains=self.active.p_gains,
+                                     d_gains=self.active.d_gains)
 
     rclpy.init()
     node = PiPlusWalkNode(dryrun=not args.nodryrun,
@@ -472,6 +528,29 @@ def selftest(args):
     class _J0:
         lx, ly, rx = 0.03, 0.05, 0.01
     check("死区内归零", np.allclose(cmd_from_joystick(_J0(), 0.5, 0.5, 1.0, 0.08), 0.0))
+
+    print("== 7. 重力投影 ==")
+    g_id = project_gravity([1, 0, 0, 0])
+    check("单位四元数 -> [0,0,-1]", np.allclose(g_id, [0, 0, -1], atol=1e-9), str(np.round(g_id, 3)))
+    # 绕 y 轴 +90° (w=cos45, y=sin45): 机体 x 轴指向世界 -z, 故重力在体系为 +x
+    s = np.sqrt(0.5)
+    g_pitch = project_gravity([s, 0, s, 0])
+    check("绕y+90° -> [1,0,0]", np.allclose(g_pitch, [1, 0, 0], atol=1e-9), str(np.round(g_pitch, 3)))
+    # 与独立实现的旋转矩阵法交叉验证
+    def _grav_by_matrix(qwxyz):
+        qq = np.asarray(qwxyz, dtype=np.float64)
+        qq = qq / np.linalg.norm(qq)
+        w, x, y, z = qq
+        R = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                      [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                      [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+        return R.T @ np.array([0.0, 0.0, -1.0])
+    q_real = [0.925, 0.019, 0.379, -0.003]
+    check("与旋转矩阵法一致(实测姿态)", np.allclose(project_gravity(q_real), _grav_by_matrix(q_real), atol=1e-9),
+          f"{np.round(project_gravity(q_real), 3)}")
+    for q in ([0.925, 0.019, 0.379, -0.003], [0.5, 0.5, 0.5, 0.5]):
+        check(f"任意姿态输出单位向量 {q}", abs(np.linalg.norm(project_gravity(q)) - 1) < 1e-9,
+              f"norm={np.linalg.norm(project_gravity(q)):.6f}")
 
     print("=" * 46)
     if failures:
