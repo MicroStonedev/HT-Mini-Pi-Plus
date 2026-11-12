@@ -132,3 +132,23 @@ Requesting control for 20 motors: [0..19]      ← 均可在真机复现（--nod
 - 关节映射端到端验证：sim 索引 9 = `l_elbow_joint`，冷启动日志报 2.015 rad，与 `/joint_states` 实测 2.015 一致
 - 电机状态 `22 idle, 0 occupied, 0 fault`（硬件健康）
 - 重力投影为**单位向量**且与旋转矩阵法独立交叉验证一致；坐姿躯干后仰约 45°，故不是 [0,0,-1]（绝对判据需直立/吊装时再做）
+
+---
+
+## 九、关节符号（joint_signs）验证结果（2026-11-12 实测）
+
+**背景**：厂商 `joints.yaml` 里的 `direction` 数组并非全 +1（如 `l_calf = -1`、`l_hip_pitch = +1`），
+而 ROS2 框架 `robot_cfgs.py` 的 `joint_signs` 全为 +1。必须确认 midware 是否已在
+`/joint_states` 输出时应用了 `direction`，否则我们的表会把关节往反方向推。
+
+**方法**：让关节走到机械极限（绝对锚点），对照 URDF 约定判读。
+
+| 关节 | vendor direction | URDF 约定 | 实测 | 判定 |
+|---|---|---|---|---|
+| `l_calf` | **−1** | 伸直≈0 ~ 负、屈膝=正（限位 ±2.49） | 蹬直 **−0.87**，弯到底 **+1.74** | ✅ 符合 URDF 约定 |
+| `l_hip_pitch` | **+1** | 中立≈0、屈髋（抬腿）=负（限位 −3.12~+2.94） | 抬高 **−1.62**，放下 **+0.04** | ✅ 符合 URDF 约定 |
+
+**结论**：midware 已在 `/joint_states` 中应用 `direction`，因此运行器的 `joint_signs = 全 +1`
+**成立**（无需逐关节加符号）。两个被选中的关节恰好覆盖 `direction = −1` 与 `+1` 两种情形。
+
+**证据文件**：`robot_snapshot/sign_test.csv`、`robot_snapshot/sign_test2.csv`（10Hz 连续录制）
