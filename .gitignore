@@ -28,3 +28,6 @@ checkpoints/*.pt
 # 真机快照（含厂商代码，仅本地保留，不入公开仓库）
 robot_snapshot/
 robot_snapshot.tgz
+
+# 高擎官方手册PDF（版权归厂商，仅本地阅读）
+docs/hightorque_manual/
