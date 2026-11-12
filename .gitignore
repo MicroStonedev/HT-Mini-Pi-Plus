@@ -24,3 +24,7 @@ __pycache__/
 .video_agent/
 run1_series/
 checkpoints/*.pt
+
+# 真机快照（含厂商代码，仅本地保留，不入公开仓库）
+robot_snapshot/
+robot_snapshot.tgz
