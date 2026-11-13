@@ -1,0 +1,17 @@
+{
+  "policy": "deploy_piplus_walk\\exported\\actor.onnx",
+  "duration_s": 12.0,
+  "cmd": [
+    0.5,
+    0.0,
+    0.0
+  ],
+  "survived": true,
+  "fall_time_s": null,
+  "forward_m": 5.418,
+  "mean_speed_mps": 0.451,
+  "base_height_mean_m": 0.364,
+  "base_height_min_m": 0.355,
+  "video": "results\\w3\\deploy_walk_3q.mp4",
+  "video_frames": 361
+}
