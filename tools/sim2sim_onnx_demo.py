@@ -57,18 +57,23 @@ def main() -> int:
     ap.add_argument("--azimuth", type=float, default=130.0, help="相机方位角(度)")
     ap.add_argument("--elevation", type=float, default=-10.0, help="相机俯仰角(度)")
     ap.add_argument("--out", default="deploy_sim2sim.mp4", help="输出视频文件名")
+    ap.add_argument("--model", default=str(MODEL), help="MuJoCo XML 路径")
+    ap.add_argument("--policy", default=str(ONNX), help="actor.onnx 路径")
+    ap.add_argument("--out-dir", default=str(OUT_DIR), help="输出目录")
+    ap.add_argument("--placeholder", default=str(ROOT/"results"/"checkpoints"/"policy.pt"),
+                    help="仅用于构造 WalkRunner 的 torch 占位策略")
     a = ap.parse_args()
 
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    print(f"[1/3] 加载部署产物: {ONNX.name}")
+    out_dir = Path(a.out_dir); onnx_path = Path(a.policy); model_path = Path(a.model)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    print(f"[1/3] 加载部署产物: {onnx_path.name}")
     # WalkRunner 构造时会加载 torch 策略；先用等价 .pt 占位，随后替换为 ONNX
-    placeholder = ROOT / "results" / "checkpoints" / "policy.pt"
-    runner = mw.WalkRunner(str(placeholder), str(MODEL), mw.WalkParams())
-    runner.policy = ONNXPolicy(ONNX)          # 用 ONNX 替换 TorchScript
+    runner = mw.WalkRunner(str(a.placeholder), str(model_path), mw.WalkParams())
+    runner.policy = ONNXPolicy(onnx_path)          # 用 ONNX 替换 TorchScript
     print(f"      输入 {runner.policy.sess.get_inputs()[0].shape} -> "
           f"输出 {runner.policy.sess.get_outputs()[0].shape}")
 
-    video_path = OUT_DIR / a.out
+    video_path = out_dir / a.out
     writer = None
     renderer = None
     cam = None
@@ -139,7 +144,7 @@ def main() -> int:
 
     z_arr = np.array(tele["z"])
     result = {
-        "policy": str(ONNX.relative_to(ROOT)),
+        "policy": str(onnx_path),
         "duration_s": a.duration,
         "cmd": list(a.cmd),
         "survived": fell_at is None,
@@ -148,15 +153,15 @@ def main() -> int:
         "mean_speed_mps": round(float(tele["fwd"][-1] / max(tele["t"][-1], 1e-6)), 3),
         "base_height_mean_m": round(float(z_arr.mean()), 3),
         "base_height_min_m": round(float(z_arr.min()), 3),
-        "video": str(video_path.relative_to(ROOT)) if writer is not None else None,
+        "video": str(video_path) if writer is not None else None,
         "video_frames": frames,
     }
-    (OUT_DIR / (Path(a.out).stem + ".json")).write_text(json.dumps(result, ensure_ascii=False, indent=2),
+    (out_dir / (Path(a.out).stem + ".json")).write_text(json.dumps(result, ensure_ascii=False, indent=2),
                                                  encoding="utf-8")
     print("\n=== 结果 ===")
     for k, v in result.items():
         print(f"  {k:20s} {v}")
-    print(f"\n[done] {OUT_DIR/'deploy_sim2sim.json'}")
+    print(f"\n[done] {out_dir}")
     return 0
 
 
