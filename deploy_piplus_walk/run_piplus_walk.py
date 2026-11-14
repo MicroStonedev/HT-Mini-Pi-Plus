@@ -61,6 +61,29 @@ ROBOT_CLASS_NAME = "PiPlus_S_LAB20"  # 运行时注入 robot_cfgs 的类名
 # 手臂通道（sim 顺序）：肩 pitch/roll、上臂、肘 ×2
 ARM_IDX = [6, 7, 8, 9, 16, 17, 18, 19]
 
+# 厂商产品级 AMP 策略(pi_plus_amp_1110)的真机 kd 配置(机器人上 action_library/policy/amp/amp.yaml 实测),
+# kp 与我们训练值一致, 但阻尼显著提高 —— 该配置为同管线在真机上行走的现役参数。
+VENDOR_KD = {
+    "hip_pitch": 1.9, "hip_roll": 1.3, "thigh": 1.3, "calf": 1.3,
+    "ankle_pitch": 2.3, "ankle_roll": 2.3,
+    "shoulder_pitch": 1.1, "shoulder_roll": 1.1, "upper_arm": 1.1, "elbow": 1.1,
+}
+
+
+def vendor_kd_array():
+    """按 SIM_JOINT_NAMES 顺序展开厂商 kd(关节名去掉 _joint 后缀匹配)。"""
+    out = np.zeros(NUM_JOINTS, dtype=np.float32)
+    for i, name in enumerate(SIM_JOINT_NAMES):
+        key = name.replace("_joint", "")
+        for pre in ("l_", "r_", "head_"):
+            if key.startswith(pre):
+                key = key[len(pre):]
+                break
+        if key not in VENDOR_KD:
+            raise KeyError(f"VENDOR_KD 缺少 {key} (from {name})")
+        out[i] = VENDOR_KD[key]
+    return out
+
 
 # =============================================================================
 # 自检夹具: 官方 PiPlus_S_12L8A0G2H0W 的 22 关节表(2026-11-06 真机只读侦察抄录)
@@ -242,7 +265,7 @@ class LabWalkAgent:
 
     def __init__(self, logdir, joint_pos_fns, joint_vel_fns, imu_fns,
                  x_scale=0.5, y_scale=0.5, yaw_scale=1.0, deadzone=0.08,
-                 action_smooth=0.0, arm_kd_scale=1.0):
+                 action_smooth=0.0, arm_kd_scale=1.0, kd_profile="train"):
         import onnxruntime as ort
         import yaml
 
@@ -287,6 +310,12 @@ class LabWalkAgent:
                 "env.yaml 与运行器内嵌训练常量不一致: "
                 f"default_pos={ok_pos} kp={ok_kp} kd={ok_kd} scale={ok_sc} —— 拒绝启动")
 
+        # ===== kd 配置: train=训练值; vendor=厂商产品级真机阻尼(hip_pitch1.9/踝2.3/臂1.1) =====
+        if kd_profile == "vendor":
+            vkd = vendor_kd_array()
+            print(f"[agent] kd=vendor 真机阻尼: {np.round(vkd[:6], 1)} | {np.round(vkd[6:10], 1)} ... "
+                  f"(原训练值 {np.round(d_gains[:6], 1)})")
+            d_gains = vkd
         # ===== 真机抖动对策（仿真验证结论）=====
         # ① 手臂 Kd 放大：手臂惯量小、无负载，Kd=0.6 欠阻尼 → 高频抖动
         # ② 仅手臂动作 EMA 平滑：腿不能平滑（延迟 2 帧即摔倒），手臂平滑无副作用
@@ -408,7 +437,8 @@ def live_main(args):
                 imu_fns=self.safe_imu_obs,
                 x_scale=args.x_scale, y_scale=args.y_scale,
                 yaw_scale=args.yaw_scale, deadzone=args.deadzone,
-                action_smooth=args.action_smooth, arm_kd_scale=args.arm_kd_scale)
+                action_smooth=args.action_smooth, arm_kd_scale=args.arm_kd_scale,
+                kd_profile=args.kd_profile)
             self.walk_agent = walk
             self.cold_agent = LabColdStart(
                 default_pos=walk.default_joint_pos.copy(),
@@ -503,6 +533,10 @@ def live_main(args):
                     cmd = cmd_from_joystick(joy, args.x_scale, args.y_scale,
                                             args.yaw_scale, args.deadzone,
                                             lx_sign=args.lx_sign, rx_sign=args.rx_sign)
+                    if args.cmd_filter > 0:
+                        prev = getattr(self, "_cmd_filt", cmd.copy())
+                        cmd = (args.cmd_filter * cmd + (1.0 - args.cmd_filter) * prev).astype(np.float32)
+                        self._cmd_filt = cmd.copy()
                     cmd_dbg = cmd
                     action, _ = self.walk_agent.step(cmd)
             # 手柄调试: 肩键变化 或 速度命令变化 >0.05 时打印(直接对应机器人会收到的指令)
@@ -676,6 +710,14 @@ def selftest(args):
     cb = cmd_from_joystick(_JB(), 0.5, 0.5, 1.0, 0.08, lx_sign=-1.0, rx_sign=-1.0)
     check("北通反向适配(左推=+y 左移, 右推=-wz 右转)", np.allclose(cb, [0.5, 0.45, -0.5]), str(cb))
 
+    print("== 6.4 厂商 kd 配置 ==")
+    vk = vendor_kd_array()
+    check("vendor kd 维度", vk.shape == (NUM_JOINTS,))
+    check("vendor ankle=2.3 / hip_pitch=1.9 / elbow=1.1",
+          vk[SIM_JOINT_NAMES.index("l_ankle_pitch_joint")] == 2.3
+          and vk[SIM_JOINT_NAMES.index("l_hip_pitch_joint")] == 1.9
+          and vk[SIM_JOINT_NAMES.index("l_elbow_joint")] == 1.1)
+
     print("== 6.5 IMU 偏航补偿 ==")
     c_, s_ = np.cos(np.radians(90.0)), np.sin(np.radians(90.0))
     w = np.array([0.0, 1.0, 0.0])          # ω 沿 yesense +y
@@ -747,6 +789,10 @@ def main():
     p.add_argument("--imu-yaw-deg", type=float, default=0.0,
                    help="IMU 绕竖直轴安装偏角(度)。断电重启后前倾法实测本机 ψ≈2°=正装, 默认 0 不补偿; "
                         "若再现乱抖可用前倾法(tools/imu_pitch_test.py)重测后填入")
+    p.add_argument("--kd-profile", default="train", choices=["train", "vendor"],
+                   help="kd 配置: train=训练原值; vendor=厂商 AMP 产品级真机阻尼(踝2.3/hip_pitch1.9/臂1.1)")
+    p.add_argument("--cmd-filter", type=float, default=0.0,
+                   help="速度指令一阶滤波 alpha(0=关闭直接透传); 厂商真机用 0.3 缓入")
     p.add_argument("--joy-debug", action="store_true",
                    help="打印 R1/L1/摇杆变化(dryrun 下验证手柄映射, 不动机器人)")
     args = p.parse_args()
