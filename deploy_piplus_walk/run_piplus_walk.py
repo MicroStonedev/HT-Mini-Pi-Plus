@@ -285,7 +285,7 @@ class LabWalkAgent:
         import onnxruntime as ort
         import yaml
 
-        with open(os.path.join(logdir, "params", "env.yaml")) as f:
+        with open(os.path.join(logdir, "params", "env.yaml"), encoding="utf-8") as f:
             cfg = yaml.safe_load(f)
 
         # ---- 默认关节角(env.yaml 正则 -> 名称匹配, 复刻 OnboardAgent._parse_action_config) ----
@@ -689,7 +689,7 @@ def selftest(args):
           all(t == 20.0 for t in d["torque_limits"]))
 
     print("== 2. env.yaml 解析(复刻框架正则逻辑) ==")
-    with open(os.path.join(logdir, "params", "env.yaml")) as f:
+    with open(os.path.join(logdir, "params", "env.yaml"), encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
     default_pos = np.zeros(NUM_JOINTS)
     for expr, val in cfg["scene"]["robot"]["init_state"]["joint_pos"].items():
