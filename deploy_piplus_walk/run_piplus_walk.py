@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import time
 import re
 import sys
 
@@ -240,6 +241,20 @@ def project_gravity(q_wxyz) -> np.ndarray:
     return (u * (2.0 * w * w - 1.0) - np.cross(qv, u) * w * 2.0 + qv * np.dot(qv, u) * 2.0)
 
 
+def quat_integrate(q, omega, dt):
+    """四元数积分: q <- normalize(q + 0.5·(q ⊗ [0,ω])·dt), q=(w,x,y,z), ω 为体系 rad/s。"""
+    w, x, y, z = q
+    wx, wy, wz = omega
+    dq = 0.5 * dt * np.array([
+        -x * wx - y * wy - z * wz,
+        w * wx + y * wz - z * wy,
+        w * wy + z * wx - x * wz,
+        w * wz + x * wy - y * wx,
+    ])
+    qn = np.array([w, x, y, z]) + dq
+    return qn / np.linalg.norm(qn)
+
+
 def cmd_from_joystick(joy, x_scale, y_scale, yaw_scale, deadzone,
                       lx_sign=1.0, rx_sign=1.0):
     """摇杆 -> 速度命令(方向约定与官方 WalkAgent 一致: ly 前进, -lx 左移, -rx 左转)。
@@ -265,7 +280,8 @@ class LabWalkAgent:
 
     def __init__(self, logdir, joint_pos_fns, joint_vel_fns, imu_fns,
                  x_scale=0.5, y_scale=0.5, yaw_scale=1.0, deadzone=0.08,
-                 action_smooth=0.0, arm_kd_scale=1.0, kd_profile="train"):
+                 action_smooth=0.0, arm_kd_scale=1.0, kd_profile="train",
+                 elbow_clamp=None):
         import onnxruntime as ort
         import yaml
 
@@ -325,6 +341,10 @@ class LabWalkAgent:
             d_gains[ARM_IDX] *= self.arm_kd_scale
             print(f"[agent] 手臂 Kd ×{self.arm_kd_scale} → {np.round(d_gains[ARM_IDX], 2)}")
         self.smooth_arm_alpha = float(action_smooth) if action_smooth and action_smooth > 0 else 1.0
+        self.elbow_clamp = tuple(map(float, elbow_clamp)) if elbow_clamp else None
+        if self.elbow_clamp:
+            print(f"[agent] 肘目标限幅 [{self.elbow_clamp[0]}, {self.elbow_clamp[1]}] rad "
+                  f"(训练默认 {default_pos[SIM_JOINT_NAMES.index('l_elbow_joint')]:.2f})")
         if self.smooth_arm_alpha < 1.0:
             print(f"[agent] 手臂动作 EMA α={self.smooth_arm_alpha}（仅 {len(ARM_IDX)} 个手臂通道）")
 
@@ -367,6 +387,14 @@ class LabWalkAgent:
             new = raw.copy()
             new[ARM_IDX] = a * raw[ARM_IDX] + (1.0 - a) * self.action[ARM_IDX]
             raw = new
+        if self.elbow_clamp is not None:
+            # 肘目标限幅: 仿真小臂无碰撞体(策略没学过避让), 真机小臂会扫到大腿根。
+            # 把肘目标角限制在 [lo, hi] (rad, 绝对角), 逼小臂伸直避让。
+            lo, hi = self.elbow_clamp
+            for i in (SIM_JOINT_NAMES.index("l_elbow_joint"), SIM_JOINT_NAMES.index("r_elbow_joint")):
+                a_lo = (lo - self.action_offset[i]) / self.action_scale[i]
+                a_hi = (hi - self.action_offset[i]) / self.action_scale[i]
+                raw[i] = min(max(raw[i], a_lo), a_hi)
         self.action = np.clip(raw, -CLIP_ACTIONS, CLIP_ACTIONS).astype(np.float32)
         return self.action, False
 
@@ -438,7 +466,9 @@ def live_main(args):
                 x_scale=args.x_scale, y_scale=args.y_scale,
                 yaw_scale=args.yaw_scale, deadzone=args.deadzone,
                 action_smooth=args.action_smooth, arm_kd_scale=args.arm_kd_scale,
-                kd_profile=args.kd_profile)
+                kd_profile=args.kd_profile,
+                elbow_clamp=(tuple(map(float, args.elbow_clamp.split(":")))
+                             if args.elbow_clamp else None))
             self.walk_agent = walk
             self.cold_agent = LabColdStart(
                 default_pos=walk.default_joint_pos.copy(),
@@ -503,6 +533,38 @@ def live_main(args):
                                 -s_ * ang[0] + c_ * ang[1], ang[2]], dtype=np.float64)
                 g = np.array([c_ * g[0] + s_ * g[1],
                               -s_ * g[0] + c_ * g[1], g[2]], dtype=np.float64)
+            # ---- IMU 冻结兜底: 四元数不动时用陀螺仪积分推姿态 ----
+            # (本机 yesense AHRS 会挂死: 四元数冻结但陀螺仪一直有效, 已多轮实测)
+            if not hasattr(self, "_q_hist"):
+                self._q_hist = []
+                self._q_int = None
+                self._imu_mode = "hw"
+                self._last_q_t = None
+            self._q_hist.append(np.array([q[0], q[1], q[2], q[3]]))
+            if len(self._q_hist) > 100:
+                self._q_hist.pop(0)
+            q_std = float(np.std(self._q_hist, axis=0).max()) if len(self._q_hist) > 20 else 1.0
+            now = time.time()
+            if self._last_q_t is None:
+                self._last_q_t = now
+            dt = min(max(now - self._last_q_t, 0.0), 0.1)
+            self._last_q_t = now
+            if q_std > 2e-4:                      # 四元数在更新 -> 信任硬件并同步积分器
+                self._q_int = np.array([q[0], q[1], q[2], q[3]], dtype=np.float64)
+                if self._imu_mode != "hw":
+                    self._imu_mode = "hw"
+                    self.get_logger().warn("IMU 四元数恢复更新, 切回硬件姿态")
+            else:                                  # 冻结 -> 积分
+                if self._q_int is None:
+                    self._q_int = np.array([q[0], q[1], q[2], q[3]], dtype=np.float64)
+                if self._imu_mode != "int":
+                    self._imu_mode = "int"
+                    self.get_logger().warn(
+                        "IMU 四元数冻结(>2s), 切换陀螺仪积分兜底 (角速度 RMS=%.3f)" %
+                        float(np.linalg.norm(ang)))
+                self._q_int = quat_integrate(self._q_int, ang, dt)
+                q = self._q_int
+                g = project_gravity(q)
             self._last_imu = (ang.astype(np.float32), g.astype(np.float32))
             return self._last_imu
 
@@ -727,6 +789,16 @@ def selftest(args):
     gb = np.array([c_ * gv[0] + s_ * gv[1], -s_ * gv[0] + c_ * gv[1], gv[2]])
     check("补偿保持 z 分量不变", abs(gb[2] - gv[2]) < 1e-9, "z=%.3f" % gb[2])
 
+    print("== 6.6 陀螺仪积分兜底 ==")
+    qi = np.array([1.0, 0, 0, 0])
+    for _ in range(50):                      # 50 步 × 20ms, ω=(0,π/2,0) -> 旋转 90°
+        qi = quat_integrate(qi, (0.0, np.pi / 2, 0.0), 0.02)
+    g90 = project_gravity(qi)
+    # ω=π/2 rad/s 积分 1s = 90°: 与"绕y+90° -> [1,0,0]"约定一致
+    check("绕y积分90° -> gx≈1.0", abs(g90[0] - 1.0) < 0.05, str(np.round(g90, 3)))
+    q0 = project_gravity([1, 0, 0, 0])
+    check("零角速度积分不改变姿态", np.allclose(project_gravity(quat_integrate([1, 0, 0, 0], (0, 0, 0), 0.02)), q0))
+
     print("== 7. 重力投影 ==")
     g_id = project_gravity([1, 0, 0, 0])
     check("单位四元数 -> [0,0,-1]", np.allclose(g_id, [0, 0, -1], atol=1e-9), str(np.round(g_id, 3)))
@@ -791,6 +863,8 @@ def main():
                         "若再现乱抖可用前倾法(tools/imu_pitch_test.py)重测后填入")
     p.add_argument("--kd-profile", default="train", choices=["train", "vendor"],
                    help="kd 配置: train=训练原值; vendor=厂商 AMP 产品级真机阻尼(踝2.3/hip_pitch1.9/臂1.1)")
+    p.add_argument("--elbow-clamp", default=None,
+                   help="肘目标角限幅 lo:hi(rad,绝对角), 如 -0.8:-0.1 强制小臂伸直避让大腿; None=关闭")
     p.add_argument("--cmd-filter", type=float, default=0.0,
                    help="速度指令一阶滤波 alpha(0=关闭直接透传); 厂商真机用 0.3 缓入")
     p.add_argument("--joy-debug", action="store_true",
