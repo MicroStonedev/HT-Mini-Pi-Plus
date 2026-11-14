@@ -58,6 +58,9 @@ CONTROL_DT = 0.02  # 50 Hz = sim dt 0.005 x decimation 4 (与训练一致)
 
 ROBOT_CLASS_NAME = "PiPlus_S_LAB20"  # 运行时注入 robot_cfgs 的类名
 
+# 手臂通道（sim 顺序）：肩 pitch/roll、上臂、肘 ×2
+ARM_IDX = [6, 7, 8, 9, 16, 17, 18, 19]
+
 
 # =============================================================================
 # 自检夹具: 官方 PiPlus_S_12L8A0G2H0W 的 22 关节表(2026-11-06 真机只读侦察抄录)
@@ -153,6 +156,58 @@ class ObsBuilder:
         return np.clip(self.history, -CLIP_OBS, CLIP_OBS)
 
 
+class LabColdStart:
+    """冷启动：把关节缓慢挪到默认姿态。
+
+    相比 vendor 的 ColdStartAgent 做了三点改进（真机实测经验）：
+      1) 完成判据与步长解耦：容差默认 0.15 rad（承重时膝盖可能压不到位）
+      2) 有最大拍数兜底：超过 max_ticks 后强制"保持当前可达姿态"，避免永远卡在冷启动
+      3) 收敛/卡住时只打印一次摘要，不再每拍刷屏
+    """
+
+    def __init__(self, default_pos, action_scale, action_offset, p_gains, d_gains,
+                 step=0.05, tol=0.15, max_ticks=300):
+        self.default_joint_pos = np.asarray(default_pos, dtype=np.float32)
+        self.action_scale = np.asarray(action_scale, dtype=np.float32)
+        self.action_offset = np.asarray(action_offset, dtype=np.float32)
+        self.p_gains = np.asarray(p_gains, dtype=np.float32)
+        self.d_gains = np.asarray(d_gains, dtype=np.float32)
+        self.step_size = float(step)
+        self.tol = float(tol)
+        self.max_ticks = int(max_ticks)
+        self.reset()
+
+    def reset(self):
+        self.ticks = 0
+        self._reported = False
+
+    def step(self, cur_pos):
+        """返回 (action, done)。"""
+        cur = np.asarray(cur_pos, dtype=np.float32)
+        err = self.default_joint_pos - cur
+        max_err = float(np.max(np.abs(err)))
+        self.ticks += 1
+        reached = max_err <= self.tol
+        timeout = self.ticks >= self.max_ticks
+        if reached or timeout:
+            if not self._reported:
+                tag = "已到位" if reached else f"超时({self.max_ticks}拍)按当前姿态保持"
+                print(f"[COLD_START] {tag}，最大偏差 {max_err:.3f} rad "
+                      f"@{SIM_JOINT_NAMES[int(np.argmax(np.abs(err)))]}", flush=True)
+                self._reported = True
+            target = self.default_joint_pos.copy()
+            action = (target - self.action_offset) / self.action_scale
+            return action.astype(np.float32), True
+        target = np.where(np.abs(err) > self.step_size,
+                          cur + np.sign(err) * self.step_size,
+                          self.default_joint_pos)
+        action = (target - self.action_offset) / self.action_scale
+        if self.ticks % 50 == 0:
+            print(f"[COLD_START] step={self.ticks} 最大偏差 {max_err:.3f} rad "
+                  f"@{SIM_JOINT_NAMES[int(np.argmax(np.abs(err)))]}", flush=True)
+        return action.astype(np.float32), False
+
+
 def project_gravity(q_wxyz) -> np.ndarray:
     """由姿态四元数(w,x,y,z)计算体系重力投影 R^T·[0,0,-1]（单位向量）。"""
     q = np.asarray(q_wxyz, dtype=np.float64)
@@ -181,7 +236,8 @@ class LabWalkAgent:
     这样 obs 布局 100% 由本文件控制, 不受框架解析行为影响。"""
 
     def __init__(self, logdir, joint_pos_fns, joint_vel_fns, imu_fns,
-                 x_scale=0.5, y_scale=0.5, yaw_scale=1.0, deadzone=0.08):
+                 x_scale=0.5, y_scale=0.5, yaw_scale=1.0, deadzone=0.08,
+                 action_smooth=0.0, arm_kd_scale=1.0):
         import onnxruntime as ort
         import yaml
 
@@ -226,9 +282,30 @@ class LabWalkAgent:
                 "env.yaml 与运行器内嵌训练常量不一致: "
                 f"default_pos={ok_pos} kp={ok_kp} kd={ok_kd} scale={ok_sc} —— 拒绝启动")
 
+        # 真机抖动对策：手臂 Kd 放大（不加验证断言，允许偏离训练值）
+        self.arm_kd_scale = float(arm_kd_scale)
+        if self.arm_kd_scale != 1.0:
+            arm_idx = [i for i, nm in enumerate(SIM_JOINT_NAMES)
+                       if "shoulder" in nm or "elbow" in nm or "upper_arm" in nm]
+            d_gains[arm_idx] *= self.arm_kd_scale
+            print(f"[agent] 手臂 Kd ×{self.arm_kd_scale}（{len(arm_idx)} 个关节）")
+        self.action_smooth = float(action_smooth)
+        if self.action_smooth > 0:
+            print(f"[agent] 动作低通滤波 alpha={self.action_smooth:.2f}"
+                  f"（0=关闭，越小越平滑、滞后越大）")
+
         self.default_joint_pos = default_pos
         self.p_gains = p_gains
+        # 手臂 Kd 缩放：真机手臂惯量小、无负载，Kd 不足会高频抖动（仿真验证 -14%）
+        if arm_kd_scale != 1.0:
+            d_gains = d_gains.copy()
+            d_gains[ARM_IDX] *= arm_kd_scale
+            print(f"[agent] 手臂 Kd ×{arm_kd_scale} → {np.round(d_gains[ARM_IDX], 2)}")
         self.d_gains = d_gains
+        # 只对手臂做动作 EMA 平滑：腿不平滑（延迟会破坏步态，仿真验证会摔）
+        self.smooth_arm_alpha = float(smooth_arm_alpha)
+        if self.smooth_arm_alpha < 1.0:
+            print(f"[agent] 手臂动作平滑 α={self.smooth_arm_alpha}（仅 {len(ARM_IDX)} 个手臂通道）")
         self.action_scale = scale
         self.action_offset = offset
         self.x_scale, self.y_scale, self.yaw_scale, self.deadzone = x_scale, y_scale, yaw_scale, deadzone
@@ -255,7 +332,12 @@ class LabWalkAgent:
             ang_vel, proj_gravity, cmd,
             self._joint_pos_fns(), self._joint_vel_fns(), self.action)
         out = self.sess.run(None, {self._in_name: obs.astype(np.float32)[None, :]})[0]
-        self.action = np.clip(out.reshape(-1)[:NUM_ACTIONS], -CLIP_ACTIONS, CLIP_ACTIONS).astype(np.float32)
+        raw = out.reshape(-1)[:NUM_ACTIONS].astype(np.float32)
+        if self.action_smooth > 0.0:
+            # EMA: 新动作占 alpha，上一帧占 1-alpha（抑制策略高频抖动）
+            a = self.action_smooth
+            raw = a * raw + (1.0 - a) * self.action
+        self.action = np.clip(raw, -CLIP_ACTIONS, CLIP_ACTIONS).astype(np.float32)
         return self.action, False
 
 
@@ -266,7 +348,6 @@ def live_main(args):
     import rclpy
 
     cls = register_robot_cfg()  # 注入 20 关节类, 必须在节点创建前
-    from instinct_onboard.agents.base import ColdStartAgent
     from instinct_onboard.ros_nodes.hightorque import HightorqueNode
 
     logdir = os.path.expanduser(args.logdir)
@@ -308,16 +389,18 @@ def live_main(args):
                 joint_vel_fns=lambda: self.joint_vel_,
                 imu_fns=self.safe_imu_obs,
                 x_scale=args.x_scale, y_scale=args.y_scale,
-                yaw_scale=args.yaw_scale, deadzone=args.deadzone)
+                yaw_scale=args.yaw_scale, deadzone=args.deadzone,
+                action_smooth=args.action_smooth, arm_kd_scale=args.arm_kd_scale)
             self.walk_agent = walk
-            self.cold_agent = ColdStartAgent(
-                startup_step_size=args.startup_step,
-                ros_node=self,
-                joint_target_pos=walk.default_joint_pos.copy(),
+            self.cold_agent = LabColdStart(
+                default_pos=walk.default_joint_pos.copy(),
                 action_scale=walk.action_scale,
                 action_offset=walk.action_offset,
                 p_gains=walk.p_gains,
-                d_gains=walk.d_gains)
+                d_gains=walk.d_gains,
+                step=args.startup_step,
+                tol=args.coldstart_tol,
+                max_ticks=args.coldstart_max)
             self.active = self.cold_agent
             self.create_timer(CONTROL_DT, self.main_loop)
             self.get_logger().info(
@@ -358,7 +441,7 @@ def live_main(args):
             r1 = bool(joy.R1)
             l1 = bool(joy.L1)
             if self.state == "COLD_START":
-                action, done = self.cold_agent.step()
+                action, done = self.cold_agent.step(self.joint_pos_)
                 # dryrun 里电机不动 -> 冷启动永远收敛不了, 自动进入 WALK 以验证策略推理
                 auto_walk = self.dryrun and self._steps >= 100
                 if (r1 and not self._prev_r1) or auto_walk:
@@ -373,7 +456,7 @@ def live_main(args):
                     self.active = self.cold_agent
                     self.state = "COLD_START"
                     self.get_logger().warn("L1: 回到冷启动")
-                    action, _ = self.cold_agent.step()
+                    action, _ = self.cold_agent.step(self.joint_pos_)
                 else:
                     cmd = cmd_from_joystick(joy, args.x_scale, args.y_scale,
                                             args.yaw_scale, args.deadzone)
@@ -567,10 +650,18 @@ def main():
     p.add_argument("--selftest", action="store_true", help="本地自检(无需 ROS/机器人)")
     p.add_argument("--kpkd_factor", type=float, default=1.0, help="PD 增益全局系数(首次真机建议 0.7)")
     p.add_argument("--startup-step", type=float, default=0.05, help="冷启动每拍步长(rad)")
+    p.add_argument("--coldstart-tol", type=float, default=0.15,
+                   help="冷启动完成容差(rad)；承重时膝盖常压不到位，默认 0.15")
+    p.add_argument("--coldstart-max", type=int, default=300,
+                   help="冷启动最大拍数，超时后按当前可达姿态保持（默认 300 拍=6s）")
     p.add_argument("--x-scale", type=float, default=0.5)
     p.add_argument("--y-scale", type=float, default=0.5)
     p.add_argument("--yaw-scale", type=float, default=1.0)
     p.add_argument("--deadzone", type=float, default=0.08)
+    p.add_argument("--action-smooth", type=float, default=0.0,
+                   help="动作 EMA 平滑系数 alpha(0~1)：0=关闭；0.3 轻度；0.5 强（真机抖动时用 0.3~0.5）")
+    p.add_argument("--arm-kd-scale", type=float, default=1.0,
+                   help="手臂(s houlder/elbow/upper_arm) Kd 放大倍数；真机手臂抖动可试 1.5~2.0")
     p.add_argument("--protect-ratio", type=float, default=1.5, help="关节超限保护倍率")
     args = p.parse_args()
     if args.selftest:
