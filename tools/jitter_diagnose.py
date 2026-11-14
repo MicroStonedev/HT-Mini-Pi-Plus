@@ -30,11 +30,11 @@ ARM_SIM_IDX = [6, 7, 8, 9, 16, 17, 18, 19]
 
 
 class Probe(Node):
-    def __init__(self):
+    def __init__(self, topic="/piplus_raw_actions"):
         super().__init__("jitter_diagnose")
         self.a_t, self.a_v = [], []      # 动作
         self.j_t, self.j_v, self.j_n = [], [], []
-        self.create_subscription(Float32MultiArray, "/raw_actions", self._act, 50)
+        self.create_subscription(Float32MultiArray, topic, self._act, 50)
         self.create_subscription(JointState, "/joint_states", self._js, 50)
 
     def _act(self, m):
@@ -57,10 +57,35 @@ def stats(x):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--secs", type=float, default=3.0)
+    ap.add_argument("--topic", default="/piplus_raw_actions",
+                    help="策略原始动作话题(不能用 /raw_actions: 框架已占用且发零值)")
+    ap.add_argument("--delay", type=float, default=0.0,
+                    help="检测到策略输出后再等 N 秒才开始采样(留时间推摇杆开始行走)")
+    ap.add_argument("--auto", action="store_true",
+                    help="等到 /raw_actions 出现(即按 R1 进策略)后自动开始计时, 无需人工对时")
+    ap.add_argument("--wait-max", type=float, default=120.0,
+                    help="--auto 模式下最多等待多少秒")
     a = ap.parse_args()
 
     rclpy.init()
-    n = Probe()
+    n = Probe(a.topic)
+    if a.auto:
+        print(f"等待 {a.topic}（请按 R1 进入行走策略）...", flush=True)
+        tw = time.time()
+        while not n.a_v and time.time() - tw < a.wait_max:
+            rclpy.spin_once(n, timeout_sec=0.02)
+        if not n.a_v:
+            print(f"等待超时：未收到 {a.topic}（是否没按 R1 / 运行器没跑？）")
+            return 1
+        # 清空等待期间累积的帧, 只统计触发之后的数据
+        n.a_v.clear(); n.a_t.clear(); n.j_v.clear(); n.j_t.clear()
+        if a.delay > 0:
+            print("检测到策略输出，等待 %.1fs 后开始采集（请现在推摇杆）..." % a.delay, flush=True)
+            td = time.time()
+            while time.time() - td < a.delay:
+                rclpy.spin_once(n, timeout_sec=0.01)
+            n.a_v.clear(); n.a_t.clear(); n.j_v.clear(); n.j_t.clear()
+        print("开始采集 %.0fs ..." % a.secs, flush=True)
     t0 = time.time()
     while time.time() - t0 < a.secs:
         rclpy.spin_once(n, timeout_sec=0.01)

@@ -1,0 +1,220 @@
+[INFO] [1794658787.397696346] [hightorque_node]: Torque limits are set by ratio of : 1.0
+[INFO] [1794658787.415379391] [hightorque_node]: ROS handlers started, waiting to receive critical low state and wireless controller messages.
+[INFO] [1794658787.416271484] [hightorque_node]: Waiting for hightorque_midware services...
+[INFO] [1794658787.417245464] [hightorque_node]: Hightorque midware services available
+[WARN] [1794658787.418219732] [hightorque_node]: You are running the code in no-dryrun mode and publishing to 'control_command', Please keep safe.
+[INFO] [1794658787.420468414] [hightorque_node]: Low state data received.
+[INFO] [1794658787.422786801] [hightorque_node]: Torso IMU data received.
+[INFO] [1794658787.439785587] [hightorque_node]: Wireless controller data received.
+[INFO] [1794658787.440724971] [hightorque_node]: All necessary buffers received, the robot is ready to go.
+[INFO] [1794658787.441467806] [hightorque_node]: Requesting motor control...
+[INFO] [1794658787.442429221] [hightorque_node]: Requesting control for 20 motors: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+[INFO] [1794658787.443190921] [hightorque_node]: Control mode: 0, timeout: 5000ms
+[INFO] [1794658787.447796296] [hightorque_node]: Motor control granted: UUID=f42dc3b2-de48-4ab7-a395-e78fc9818560
+[WARN] [1794658787.450756158] [hightorque_node]: 手柄肩键使用直读索引: R1=buttons[5], L1=buttons[4] (框架默认 5/4 已屏蔽)
+[agent] actor.onnx 输入 obs('batch', 345) (期望 (-,345) 或 (1,345))
+[INFO] [1794658787.629905978] [hightorque_node]: [PiPlus_S_LAB20] 关节表已注册; 状态机: 冷启动 -> R1 进行走走 | L1 回冷启动
+[INFO] [1794658787.635498219] [hightorque_node]: /joy 已收到 (axes=8, buttons=8)
+[COLD_START] step=50 最大偏差 1.621 rad @l_calf_joint
+[COLD_START] step=100 最大偏差 0.731 rad @l_calf_joint
+[INFO] [1794658789.632411444] [hightorque_node]: [COLD_START] step=100 |act|=3.72 act范围[-0.98,2.72] 重力投影=[0.00,0.00,0.00] max关节偏差=0.731rad @l_calf_joint
+[COLD_START] 已到位，最大偏差 0.145 rad @l_calf_joint
+[INFO] [1794658791.631057941] [hightorque_node]: [COLD_START] step=200 |act|=0.00 act范围[0.00,0.00] 重力投影=[0.00,0.00,0.00] max关节偏差=0.042rad @r_ankle_pitch_joint
+[INFO] [1794658793.631033148] [hightorque_node]: [COLD_START] step=300 |act|=0.00 act范围[0.00,0.00] 重力投影=[0.00,0.00,0.00] max关节偏差=0.042rad @r_ankle_pitch_joint
+[INFO] [1794658795.630973384] [hightorque_node]: [COLD_START] step=400 |act|=0.00 act范围[0.00,0.00] 重力投影=[0.00,0.00,0.00] max关节偏差=0.042rad @r_ankle_pitch_joint
+[INFO] [1794658797.630756048] [hightorque_node]: [COLD_START] step=500 |act|=0.00 act范围[0.00,0.00] 重力投影=[0.00,0.00,0.00] max关节偏差=0.042rad @r_ankle_pitch_joint
+[INFO] [1794658799.631348397] [hightorque_node]: [COLD_START] step=600 |act|=0.00 act范围[0.00,0.00] 重力投影=[0.00,0.00,0.00] max关节偏差=0.042rad @r_ankle_pitch_joint
+[INFO] [1794658801.630704630] [hightorque_node]: [COLD_START] step=700 |act|=0.00 act范围[0.00,0.00] 重力投影=[0.00,0.00,0.00] max关节偏差=0.042rad @r_ankle_pitch_joint
+[INFO] [1794658803.631172502] [hightorque_node]: [COLD_START] step=800 |act|=0.00 act范围[0.00,0.00] 重力投影=[0.00,0.00,0.00] max关节偏差=0.042rad @r_ankle_pitch_joint
+[INFO] [1794658805.630997502] [hightorque_node]: [COLD_START] step=900 |act|=0.00 act范围[0.00,0.00] 重力投影=[0.00,0.00,0.00] max关节偏差=0.042rad @r_ankle_pitch_joint
+[WARN] [1794658807.090169678] [hightorque_node]: R1: 切换到行走策略(观测历史已清零, 建议零速起步)
+[INFO] [1794658807.091089925] [hightorque_node]: [JOY] R1=1 L1=0 ly=+0.00 lx=+0.00 rx=+0.00 -> cmd(vx=+0.00, vy=+0.00, wz=+0.00)
+[INFO] [1794658807.250950431] [hightorque_node]: [JOY] R1=0 L1=0 ly=+0.00 lx=+0.00 rx=+0.00 -> cmd(vx=+0.00, vy=-0.00, wz=-0.00)
+[INFO] [1794658807.632308321] [hightorque_node]: [WALK] step=1000 |act|=1.18 act范围[-0.19,0.92] 重力投影=[0.08,-0.04,-1.00] max关节偏差=0.134rad @r_shoulder_roll_joint
+[INFO] [1794658809.632551183] [hightorque_node]: [WALK] step=1100 |act|=1.31 act范围[-0.31,0.95] 重力投影=[0.06,-0.06,-1.00] max关节偏差=0.074rad @r_hip_roll_joint
+[INFO] [1794658811.632015161] [hightorque_node]: [WALK] step=1200 |act|=0.33 act范围[-0.15,0.21] 重力投影=[0.07,-0.04,-1.00] max关节偏差=0.121rad @r_shoulder_pitch_joint
+[INFO] [1794658813.631722170] [hightorque_node]: [WALK] step=1300 |act|=1.01 act范围[-0.18,0.80] 重力投影=[0.08,-0.05,-1.00] max关节偏差=0.095rad @l_hip_roll_joint
+[INFO] [1794658814.692064385] [hightorque_node]: [JOY] R1=0 L1=0 ly=+0.36 lx=+0.00 rx=+0.00 -> cmd(vx=+0.09, vy=-0.00, wz=-0.00)
+[INFO] [1794658815.151406381] [hightorque_node]: [JOY] R1=0 L1=0 ly=+0.66 lx=+0.00 rx=+0.00 -> cmd(vx=+0.17, vy=-0.00, wz=-0.00)
+[INFO] [1794658815.193622591] [hightorque_node]: [JOY] R1=0 L1=0 ly=+0.97 lx=+0.00 rx=+0.00 -> cmd(vx=+0.24, vy=-0.00, wz=-0.00)
+[INFO] [1794658815.550861504] [hightorque_node]: [JOY] R1=0 L1=0 ly=+0.58 lx=+0.00 rx=+0.00 -> cmd(vx=+0.14, vy=-0.00, wz=-0.00)
+[INFO] [1794658815.590813079] [hightorque_node]: [JOY] R1=0 L1=0 ly=+0.00 lx=+0.00 rx=+0.00 -> cmd(vx=+0.00, vy=-0.00, wz=-0.00)
+[INFO] [1794658815.631758030] [hightorque_node]: [WALK] step=1400 |act|=3.25 act范围[-2.55,0.97] 重力投影=[0.06,0.02,-1.00] max关节偏差=0.429rad @r_shoulder_pitch_joint
+[INFO] [1794658816.991026135] [hightorque_node]: [JOY] R1=0 L1=0 ly=+0.32 lx=+0.00 rx=+0.00 -> cmd(vx=+0.08, vy=-0.00, wz=-0.00)
+[INFO] [1794658817.350879889] [hightorque_node]: [JOY] R1=0 L1=0 ly=+0.58 lx=+0.00 rx=+0.00 -> cmd(vx=+0.14, vy=-0.00, wz=-0.00)
+[INFO] [1794658817.492217536] [hightorque_node]: [JOY] R1=0 L1=0 ly=+1.00 lx=+0.00 rx=+0.00 -> cmd(vx=+0.25, vy=-0.00, wz=-0.00)
+[INFO] [1794658817.551568676] [hightorque_node]: [JOY] R1=0 L1=0 ly=+0.75 lx=+0.00 rx=+0.00 -> cmd(vx=+0.19, vy=-0.00, wz=-0.00)
+[INFO] [1794658817.590882297] [hightorque_node]: [JOY] R1=0 L1=0 ly=+0.00 lx=+0.00 rx=+0.00 -> cmd(vx=+0.00, vy=-0.00, wz=-0.00)
+[INFO] [1794658817.631427106] [hightorque_node]: [WALK] step=1500 |act|=1.91 act范围[-0.76,0.62] 重力投影=[-0.02,-0.08,-1.00] max关节偏差=0.470rad @r_calf_joint
+[WARN] [1794658818.389946974] [hightorque_node]: L1: 回到冷启动
+[INFO] [1794658818.390950066] [hightorque_node]: [JOY] R1=0 L1=1 ly=+0.00 lx=+0.00 rx=+0.00 -> cmd(vx=+0.00, vy=+0.00, wz=+0.00)
+[INFO] [1794658818.590301134] [hightorque_node]: [JOY] R1=0 L1=0 ly=+0.00 lx=+0.00 rx=+0.00 -> cmd(vx=+0.00, vy=+0.00, wz=+0.00)
+[INFO] [1794658819.631615145] [hightorque_node]: [COLD_START] step=1600 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.042rad @l_calf_joint
+[INFO] [1794658821.630834815] [hightorque_node]: [COLD_START] step=1700 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.047rad @l_ankle_pitch_joint
+[INFO] [1794658823.631329395] [hightorque_node]: [COLD_START] step=1800 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.047rad @l_ankle_pitch_joint
+[INFO] [1794658825.631154974] [hightorque_node]: [COLD_START] step=1900 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.047rad @l_ankle_pitch_joint
+[INFO] [1794658827.631479798] [hightorque_node]: [COLD_START] step=2000 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.007rad @r_hip_pitch_joint
+[INFO] [1794658829.632638223] [hightorque_node]: [COLD_START] step=2100 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658831.634018766] [hightorque_node]: [COLD_START] step=2200 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658833.631496537] [hightorque_node]: [COLD_START] step=2300 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658835.632167865] [hightorque_node]: [COLD_START] step=2400 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658837.630659284] [hightorque_node]: [COLD_START] step=2500 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658839.630762738] [hightorque_node]: [COLD_START] step=2600 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658841.632621600] [hightorque_node]: [COLD_START] step=2700 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658843.632109717] [hightorque_node]: [COLD_START] step=2800 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658845.631913850] [hightorque_node]: [COLD_START] step=2900 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658847.631373569] [hightorque_node]: [COLD_START] step=3000 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658849.631436971] [hightorque_node]: [COLD_START] step=3100 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658851.631523009] [hightorque_node]: [COLD_START] step=3200 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658853.630503712] [hightorque_node]: [COLD_START] step=3300 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658855.631313135] [hightorque_node]: [COLD_START] step=3400 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658857.630540360] [hightorque_node]: [COLD_START] step=3500 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658859.631673847] [hightorque_node]: [COLD_START] step=3600 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658861.630565105] [hightorque_node]: [COLD_START] step=3700 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658863.632926857] [hightorque_node]: [COLD_START] step=3800 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658865.630589574] [hightorque_node]: [COLD_START] step=3900 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658867.630857780] [hightorque_node]: [COLD_START] step=4000 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658869.630425915] [hightorque_node]: [COLD_START] step=4100 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658871.630489186] [hightorque_node]: [COLD_START] step=4200 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658873.630630125] [hightorque_node]: [COLD_START] step=4300 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658875.630744989] [hightorque_node]: [COLD_START] step=4400 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658877.630813454] [hightorque_node]: [COLD_START] step=4500 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658879.630522978] [hightorque_node]: [COLD_START] step=4600 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658881.630518279] [hightorque_node]: [COLD_START] step=4700 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658883.630540196] [hightorque_node]: [COLD_START] step=4800 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658885.631255582] [hightorque_node]: [COLD_START] step=4900 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658887.630521324] [hightorque_node]: [COLD_START] step=5000 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658889.630574713] [hightorque_node]: [COLD_START] step=5100 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658891.630554070] [hightorque_node]: [COLD_START] step=5200 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658893.631548154] [hightorque_node]: [COLD_START] step=5300 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658895.630593523] [hightorque_node]: [COLD_START] step=5400 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658897.630801385] [hightorque_node]: [COLD_START] step=5500 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658899.631793042] [hightorque_node]: [COLD_START] step=5600 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658901.630797938] [hightorque_node]: [COLD_START] step=5700 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658903.630476148] [hightorque_node]: [COLD_START] step=5800 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658905.630490041] [hightorque_node]: [COLD_START] step=5900 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658907.630521816] [hightorque_node]: [COLD_START] step=6000 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658909.630505513] [hightorque_node]: [COLD_START] step=6100 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658911.630459617] [hightorque_node]: [COLD_START] step=6200 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658913.630468493] [hightorque_node]: [COLD_START] step=6300 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658915.630543955] [hightorque_node]: [COLD_START] step=6400 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658917.630459948] [hightorque_node]: [COLD_START] step=6500 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658919.630588346] [hightorque_node]: [COLD_START] step=6600 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658921.630590858] [hightorque_node]: [COLD_START] step=6700 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658923.630397478] [hightorque_node]: [COLD_START] step=6800 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658925.630448837] [hightorque_node]: [COLD_START] step=6900 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658927.631542972] [hightorque_node]: [COLD_START] step=7000 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658929.630607624] [hightorque_node]: [COLD_START] step=7100 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658931.630646824] [hightorque_node]: [COLD_START] step=7200 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658933.630664033] [hightorque_node]: [COLD_START] step=7300 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658935.631406581] [hightorque_node]: [COLD_START] step=7400 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658937.630819693] [hightorque_node]: [COLD_START] step=7500 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658939.630815808] [hightorque_node]: [COLD_START] step=7600 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658941.631935910] [hightorque_node]: [COLD_START] step=7700 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658943.631355887] [hightorque_node]: [COLD_START] step=7800 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658945.630889383] [hightorque_node]: [COLD_START] step=7900 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658947.630591284] [hightorque_node]: [COLD_START] step=8000 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658949.630499960] [hightorque_node]: [COLD_START] step=8100 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658951.630448017] [hightorque_node]: [COLD_START] step=8200 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658953.630523038] [hightorque_node]: [COLD_START] step=8300 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658955.630509944] [hightorque_node]: [COLD_START] step=8400 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658957.630506203] [hightorque_node]: [COLD_START] step=8500 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658959.631150732] [hightorque_node]: [COLD_START] step=8600 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658961.630588705] [hightorque_node]: [COLD_START] step=8700 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658963.631087480] [hightorque_node]: [COLD_START] step=8800 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658965.630458208] [hightorque_node]: [COLD_START] step=8900 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658967.630544301] [hightorque_node]: [COLD_START] step=9000 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658969.630829986] [hightorque_node]: [COLD_START] step=9100 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658971.630912218] [hightorque_node]: [COLD_START] step=9200 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658973.630885313] [hightorque_node]: [COLD_START] step=9300 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658975.630585275] [hightorque_node]: [COLD_START] step=9400 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658977.630577416] [hightorque_node]: [COLD_START] step=9500 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658979.630888991] [hightorque_node]: [COLD_START] step=9600 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658981.630969757] [hightorque_node]: [COLD_START] step=9700 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658983.630916339] [hightorque_node]: [COLD_START] step=9800 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658985.630834189] [hightorque_node]: [COLD_START] step=9900 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658987.631752315] [hightorque_node]: [COLD_START] step=10000 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658989.630764906] [hightorque_node]: [COLD_START] step=10100 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658991.631340765] [hightorque_node]: [COLD_START] step=10200 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658993.630705753] [hightorque_node]: [COLD_START] step=10300 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658995.630510742] [hightorque_node]: [COLD_START] step=10400 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658997.631457192] [hightorque_node]: [COLD_START] step=10500 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794658999.631976004] [hightorque_node]: [COLD_START] step=10600 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659001.630708185] [hightorque_node]: [COLD_START] step=10700 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659003.630586955] [hightorque_node]: [COLD_START] step=10800 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659005.630503601] [hightorque_node]: [COLD_START] step=10900 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659007.630405121] [hightorque_node]: [COLD_START] step=11000 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659009.630575979] [hightorque_node]: [COLD_START] step=11100 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659011.630448259] [hightorque_node]: [COLD_START] step=11200 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659013.630505598] [hightorque_node]: [COLD_START] step=11300 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659015.630474421] [hightorque_node]: [COLD_START] step=11400 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659017.630429966] [hightorque_node]: [COLD_START] step=11500 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659019.630593418] [hightorque_node]: [COLD_START] step=11600 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659021.630581106] [hightorque_node]: [COLD_START] step=11700 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659023.631579986] [hightorque_node]: [COLD_START] step=11800 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659025.631271144] [hightorque_node]: [COLD_START] step=11900 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659027.630504173] [hightorque_node]: [COLD_START] step=12000 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659029.630405674] [hightorque_node]: [COLD_START] step=12100 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659031.630744077] [hightorque_node]: [COLD_START] step=12200 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659033.630509299] [hightorque_node]: [COLD_START] step=12300 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659035.630544313] [hightorque_node]: [COLD_START] step=12400 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659037.630806935] [hightorque_node]: [COLD_START] step=12500 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659039.630716834] [hightorque_node]: [COLD_START] step=12600 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659041.631409684] [hightorque_node]: [COLD_START] step=12700 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659043.630773005] [hightorque_node]: [COLD_START] step=12800 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659045.630811552] [hightorque_node]: [COLD_START] step=12900 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659047.630756444] [hightorque_node]: [COLD_START] step=13000 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659049.630779166] [hightorque_node]: [COLD_START] step=13100 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659051.633025700] [hightorque_node]: [COLD_START] step=13200 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659053.630780396] [hightorque_node]: [COLD_START] step=13300 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659055.630559989] [hightorque_node]: [COLD_START] step=13400 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659057.630731207] [hightorque_node]: [COLD_START] step=13500 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659059.631396027] [hightorque_node]: [COLD_START] step=13600 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659061.631070576] [hightorque_node]: [COLD_START] step=13700 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659063.630882845] [hightorque_node]: [COLD_START] step=13800 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659065.631238446] [hightorque_node]: [COLD_START] step=13900 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659067.631260150] [hightorque_node]: [COLD_START] step=14000 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659069.631408635] [hightorque_node]: [COLD_START] step=14100 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659071.631469161] [hightorque_node]: [COLD_START] step=14200 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659073.630677852] [hightorque_node]: [COLD_START] step=14300 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659075.631422585] [hightorque_node]: [COLD_START] step=14400 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659077.630538439] [hightorque_node]: [COLD_START] step=14500 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659079.630595827] [hightorque_node]: [COLD_START] step=14600 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659081.630715777] [hightorque_node]: [COLD_START] step=14700 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659083.630439003] [hightorque_node]: [COLD_START] step=14800 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659085.631335815] [hightorque_node]: [COLD_START] step=14900 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659087.630686809] [hightorque_node]: [COLD_START] step=15000 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659089.632326079] [hightorque_node]: [COLD_START] step=15100 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659091.630634194] [hightorque_node]: [COLD_START] step=15200 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659093.630703383] [hightorque_node]: [COLD_START] step=15300 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659095.630761545] [hightorque_node]: [COLD_START] step=15400 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659097.630484270] [hightorque_node]: [COLD_START] step=15500 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659099.630517232] [hightorque_node]: [COLD_START] step=15600 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659101.631332521] [hightorque_node]: [COLD_START] step=15700 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659103.630541195] [hightorque_node]: [COLD_START] step=15800 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659105.631531544] [hightorque_node]: [COLD_START] step=15900 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659107.631675983] [hightorque_node]: [COLD_START] step=16000 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659109.630444289] [hightorque_node]: [COLD_START] step=16100 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659111.632576703] [hightorque_node]: [COLD_START] step=16200 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659113.630478495] [hightorque_node]: [COLD_START] step=16300 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659115.630389646] [hightorque_node]: [COLD_START] step=16400 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659117.630406746] [hightorque_node]: [COLD_START] step=16500 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659119.630496045] [hightorque_node]: [COLD_START] step=16600 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659121.630665746] [hightorque_node]: [COLD_START] step=16700 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659123.630690885] [hightorque_node]: [COLD_START] step=16800 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659125.630861020] [hightorque_node]: [COLD_START] step=16900 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659127.630567644] [hightorque_node]: [COLD_START] step=17000 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659129.630504502] [hightorque_node]: [COLD_START] step=17100 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659131.630472800] [hightorque_node]: [COLD_START] step=17200 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659133.632647679] [hightorque_node]: [COLD_START] step=17300 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659135.630500851] [hightorque_node]: [COLD_START] step=17400 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659137.630511677] [hightorque_node]: [COLD_START] step=17500 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659139.630760682] [hightorque_node]: [COLD_START] step=17600 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659141.631631023] [hightorque_node]: [COLD_START] step=17700 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659143.630478867] [hightorque_node]: [COLD_START] step=17800 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659145.630953828] [hightorque_node]: [COLD_START] step=17900 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659147.630484172] [hightorque_node]: [COLD_START] step=18000 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659149.630658304] [hightorque_node]: [COLD_START] step=18100 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659151.632429038] [hightorque_node]: [COLD_START] step=18200 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659153.631457281] [hightorque_node]: [COLD_START] step=18300 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint
+[INFO] [1794659155.631646825] [hightorque_node]: [COLD_START] step=18400 |act|=0.00 act范围[0.00,0.00] 重力投影=[-0.16,-0.31,-0.94] max关节偏差=0.045rad @l_ankle_pitch_joint

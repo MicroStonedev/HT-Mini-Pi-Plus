@@ -217,14 +217,19 @@ def project_gravity(q_wxyz) -> np.ndarray:
     return (u * (2.0 * w * w - 1.0) - np.cross(qv, u) * w * 2.0 + qv * np.dot(qv, u) * 2.0)
 
 
-def cmd_from_joystick(joy, x_scale, y_scale, yaw_scale, deadzone):
-    """摇杆 -> 速度命令(方向约定与官方 WalkAgent 一致: ly 前进, -lx 左移, -rx 左转)。"""
+def cmd_from_joystick(joy, x_scale, y_scale, yaw_scale, deadzone,
+                      lx_sign=1.0, rx_sign=1.0):
+    """摇杆 -> 速度命令(方向约定与官方 WalkAgent 一致: ly 前进, -lx 左移, -rx 左转)。
+
+    lx_sign / rx_sign 用于适配"X 轴反向"的手柄: 北通 A2P3A 在 BFM 模式下
+    左推 = 正值(标准是负值), 故这两个通道需传 -1。
+    """
     def dz(v):
         return 0.0 if v is None or abs(v) < deadzone else float(v)
     return np.array([
         dz(joy.ly) * x_scale,
-        -dz(joy.lx) * y_scale,
-        -dz(joy.rx) * yaw_scale,
+        -dz(joy.lx) * lx_sign * y_scale,
+        -dz(joy.rx) * rx_sign * yaw_scale,
     ], dtype=np.float32)
 
 
@@ -306,6 +311,8 @@ class LabWalkAgent:
         self._imu_fns = imu_fns                  # () -> (ang_vel(3), proj_gravity(3))
         self.obs_builder = ObsBuilder()
         self.action = np.zeros(NUM_ACTIONS, dtype=np.float32)
+        # 平滑前的原始策略输出(供 /raw_actions 诊断话题使用)
+        self.last_raw_action = np.zeros(NUM_ACTIONS, dtype=np.float32)
 
         actor_path = os.path.join(logdir, "exported", "actor.onnx")
         self.sess = ort.InferenceSession(actor_path, providers=ort.get_available_providers())
@@ -324,6 +331,7 @@ class LabWalkAgent:
             self._joint_pos_fns(), self._joint_vel_fns(), self.action)
         out = self.sess.run(None, {self._in_name: obs.astype(np.float32)[None, :]})[0]
         raw = out.reshape(-1)[:NUM_ACTIONS].astype(np.float32)
+        self.last_raw_action = raw.copy()      # 平滑前, 供抖动诊断
         if self.smooth_arm_alpha < 1.0:
             # 仅手臂做 EMA（腿保持原始动作：延迟会破坏步态，仿真验证会摔倒）
             a = self.smooth_arm_alpha
@@ -354,6 +362,9 @@ def live_main(args):
             self.state = "COLD_START"
             self._prev_r1 = False
             self._prev_l1 = False
+            self._joy_raw_r1 = False
+            self._joy_raw_l1 = False
+            self._joy_seen = False
             self._steps = 0
             self._last_imu = (np.zeros(3, dtype=np.float32),
                               np.array([0.0, 0.0, -1.0], dtype=np.float32))
@@ -376,6 +387,20 @@ def live_main(args):
                 super().start_ros_handlers()
             finally:
                 self.create_subscription = _orig_create
+            # 直接订阅 /joy 取肩键: 框架写死 R1=buttons[5]/L1=buttons[4],
+            # 而北通 A2P3A 在 BFM 模式下 R1=buttons[7]/L1=buttons[6](实测),
+            # 若不修正, 按 R1 永远无响应, 且按 Y 会被误判成 L1。
+            if args.r1_index >= 0 or args.l1_index >= 0:
+                from sensor_msgs.msg import Joy as _JoyMsg
+                self.create_subscription(_JoyMsg, "/joy", self._on_joy_raw, 20)
+                self.get_logger().warn(
+                    f"手柄肩键使用直读索引: R1=buttons[{args.r1_index}], "
+                    f"L1=buttons[{args.l1_index}] (框架默认 5/4 已屏蔽)")
+            # 抖动诊断: 发布平滑前的策略原始动作, 与 /joint_states 对比可判定
+            # 注意: 不能用 /raw_actions —— 框架 base.py 已占用该话题且发零值
+            # "策略指令噪声" vs "PD/机械谐振"(tools/jitter_diagnose.py)
+            from std_msgs.msg import Float32MultiArray as _F32Arr
+            self._raw_pub = self.create_publisher(_F32Arr, "/piplus_raw_actions", 10)
             walk = LabWalkAgent(
                 logdir,
                 joint_pos_fns=lambda: self.joint_pos_,
@@ -398,6 +423,20 @@ def live_main(args):
             self.create_timer(CONTROL_DT, self.main_loop)
             self.get_logger().info(
                 f"[{ROBOT_CLASS_NAME}] 关节表已注册; 状态机: 冷启动 -> R1 进行走走 | L1 回冷启动")
+
+        def _on_joy_raw(self, msg):
+            """按配置索引直读肩键; 索引 <0 表示不回退(该键不启用)。"""
+            n = len(msg.buttons)
+
+            def _btn(i):
+                return bool(msg.buttons[i]) if 0 <= i < n else False
+
+            self._joy_raw_r1 = _btn(args.r1_index) if args.r1_index >= 0 else False
+            self._joy_raw_l1 = _btn(args.l1_index) if args.l1_index >= 0 else False
+            if not self._joy_seen:
+                self._joy_seen = True
+                self.get_logger().info(
+                    f"/joy 已收到 (axes={len(msg.axes)}, buttons={n})")
 
         def _request_motor_control(self):
             """dryrun 下不申请电机控制权(零侵入: 不占用电机会话, 不改变电机阻尼状态)。"""
@@ -426,13 +465,23 @@ def live_main(args):
                             imu.angular_velocity.z], dtype=np.float32)
             if not np.isfinite(ang).all():
                 ang = self._last_imu[0]
+            # IMU 安装偏航补偿(实测 yesense 绕竖直轴装歪 ~90°: +x朝右, +y朝前):
+            # 机身系 = Rz(-yaw)·IMU系 -> [x,y,z]_body = [c*x+s*y, -s*x+c*y, z]_imu
+            if args.imu_yaw_deg != 0.0:
+                c_, s_ = np.cos(np.radians(args.imu_yaw_deg)), np.sin(np.radians(args.imu_yaw_deg))
+                ang = np.array([c_ * ang[0] + s_ * ang[1],
+                                -s_ * ang[0] + c_ * ang[1], ang[2]], dtype=np.float64)
+                g = np.array([c_ * g[0] + s_ * g[1],
+                              -s_ * g[0] + c_ * g[1], g[2]], dtype=np.float64)
             self._last_imu = (ang.astype(np.float32), g.astype(np.float32))
             return self._last_imu
 
         def main_loop(self):
             joy = self.joy_stick_data
-            r1 = bool(joy.R1)
-            l1 = bool(joy.L1)
+            # 肩键: 用直读索引(北通 BFM 模式)替代框架写死的 5/4; 索引 <0 时用框架值
+            r1 = self._joy_raw_r1 if args.r1_index >= 0 else bool(joy.R1)
+            l1 = self._joy_raw_l1 if args.l1_index >= 0 else bool(joy.L1)
+            cmd_dbg = np.zeros(3, dtype=np.float32)
             if self.state == "COLD_START":
                 action, done = self.cold_agent.step(self.joint_pos_)
                 # dryrun 里电机不动 -> 冷启动永远收敛不了, 自动进入 WALK 以验证策略推理
@@ -452,9 +501,26 @@ def live_main(args):
                     action, _ = self.cold_agent.step(self.joint_pos_)
                 else:
                     cmd = cmd_from_joystick(joy, args.x_scale, args.y_scale,
-                                            args.yaw_scale, args.deadzone)
+                                            args.yaw_scale, args.deadzone,
+                                            lx_sign=args.lx_sign, rx_sign=args.rx_sign)
+                    cmd_dbg = cmd
                     action, _ = self.walk_agent.step(cmd)
+            # 手柄调试: 肩键变化 或 速度命令变化 >0.05 时打印(直接对应机器人会收到的指令)
+            if args.joy_debug:
+                prev_cmd = getattr(self, "_dbg_cmd", np.zeros(3, dtype=np.float32))
+                if (r1 != self._prev_r1 or l1 != self._prev_l1
+                        or float(np.max(np.abs(cmd_dbg - prev_cmd))) > 0.05):
+                    self.get_logger().info(
+                        f"[JOY] R1={int(r1)} L1={int(l1)} "
+                        f"ly={joy.ly or 0:+.2f} lx={joy.lx or 0:+.2f} rx={joy.rx or 0:+.2f} "
+                        f"-> cmd(vx={cmd_dbg[0]:+.2f}, vy={cmd_dbg[1]:+.2f}, wz={cmd_dbg[2]:+.2f})")
+                    self._dbg_cmd = cmd_dbg.copy()
             self._prev_r1, self._prev_l1 = r1, l1
+            # 抖动诊断: 仅 WALK 阶段发布策略原始动作
+            if self.state == "WALK":
+                from std_msgs.msg import Float32MultiArray as _F32Arr
+                self._raw_pub.publish(
+                    _F32Arr(data=self.walk_agent.last_raw_action.tolist()))
             self._steps += 1
             if self.dryrun:
                 # dryrun: 不发任何电机命令(连假话题也不发), 只记录
@@ -604,6 +670,20 @@ def selftest(args):
     class _J0:
         lx, ly, rx = 0.03, 0.05, 0.01
     check("死区内归零", np.allclose(cmd_from_joystick(_J0(), 0.5, 0.5, 1.0, 0.08), 0.0))
+    # 北通 A2P3A (BFM 模式): 摇杆左推 = 正值, 需 lx_sign=rx_sign=-1 才与标准一致
+    class _JB:
+        lx, ly, rx = 0.9, 1.0, -0.5        # 左推 / 前推 / 右推
+    cb = cmd_from_joystick(_JB(), 0.5, 0.5, 1.0, 0.08, lx_sign=-1.0, rx_sign=-1.0)
+    check("北通反向适配(左推=+y 左移, 右推=-wz 右转)", np.allclose(cb, [0.5, 0.45, -0.5]), str(cb))
+
+    print("== 6.5 IMU 偏航补偿 ==")
+    c_, s_ = np.cos(np.radians(90.0)), np.sin(np.radians(90.0))
+    w = np.array([0.0, 1.0, 0.0])          # ω 沿 yesense +y
+    wb = np.array([c_ * w[0] + s_ * w[1], -s_ * w[0] + c_ * w[1], w[2]])
+    check("yesense+y(实测机身前向) 补偿后 -> 机身 +x", np.allclose(wb, [1, 0, 0], atol=1e-9), str(wb))
+    gv = np.array([0.14, -0.03, -0.99])    # 实测站立重力投影
+    gb = np.array([c_ * gv[0] + s_ * gv[1], -s_ * gv[0] + c_ * gv[1], gv[2]])
+    check("补偿保持 z 分量不变", abs(gb[2] - gv[2]) < 1e-9, "z=%.3f" % gb[2])
 
     print("== 7. 重力投影 ==")
     g_id = project_gravity([1, 0, 0, 0])
@@ -656,6 +736,19 @@ def main():
     p.add_argument("--arm-kd-scale", type=float, default=1.0,
                    help="手臂(s houlder/elbow/upper_arm) Kd 放大倍数；真机手臂抖动可试 1.5~2.0")
     p.add_argument("--protect-ratio", type=float, default=1.5, help="关节超限保护倍率")
+    p.add_argument("--r1-index", type=int, default=5,
+                   help="R1 按钮索引；经 joy_remap 归一化后为标准 buttons[5]；-1=不直读, 用框架值")
+    p.add_argument("--l1-index", type=int, default=4,
+                   help="L1 按钮索引；经 joy_remap 归一化后为标准 buttons[4]；-1=不直读")
+    p.add_argument("--lx-sign", type=float, default=1.0,
+                   help="左摇杆 X 轴符号；归一化后已标准(右为正), 默认 1")
+    p.add_argument("--rx-sign", type=float, default=1.0,
+                   help="右摇杆 X 轴符号；归一化后已标准(右为正), 默认 1")
+    p.add_argument("--imu-yaw-deg", type=float, default=0.0,
+                   help="IMU 绕竖直轴安装偏角(度)。断电重启后前倾法实测本机 ψ≈2°=正装, 默认 0 不补偿; "
+                        "若再现乱抖可用前倾法(tools/imu_pitch_test.py)重测后填入")
+    p.add_argument("--joy-debug", action="store_true",
+                   help="打印 R1/L1/摇杆变化(dryrun 下验证手柄映射, 不动机器人)")
     args = p.parse_args()
     if args.selftest:
         sys.exit(selftest(args))
