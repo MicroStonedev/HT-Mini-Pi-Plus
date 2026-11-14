@@ -282,30 +282,21 @@ class LabWalkAgent:
                 "env.yaml 与运行器内嵌训练常量不一致: "
                 f"default_pos={ok_pos} kp={ok_kp} kd={ok_kd} scale={ok_sc} —— 拒绝启动")
 
-        # 真机抖动对策：手臂 Kd 放大（不加验证断言，允许偏离训练值）
+        # ===== 真机抖动对策（仿真验证结论）=====
+        # ① 手臂 Kd 放大：手臂惯量小、无负载，Kd=0.6 欠阻尼 → 高频抖动
+        # ② 仅手臂动作 EMA 平滑：腿不能平滑（延迟 2 帧即摔倒），手臂平滑无副作用
         self.arm_kd_scale = float(arm_kd_scale)
         if self.arm_kd_scale != 1.0:
-            arm_idx = [i for i, nm in enumerate(SIM_JOINT_NAMES)
-                       if "shoulder" in nm or "elbow" in nm or "upper_arm" in nm]
-            d_gains[arm_idx] *= self.arm_kd_scale
-            print(f"[agent] 手臂 Kd ×{self.arm_kd_scale}（{len(arm_idx)} 个关节）")
-        self.action_smooth = float(action_smooth)
-        if self.action_smooth > 0:
-            print(f"[agent] 动作低通滤波 alpha={self.action_smooth:.2f}"
-                  f"（0=关闭，越小越平滑、滞后越大）")
+            d_gains = d_gains.copy()
+            d_gains[ARM_IDX] *= self.arm_kd_scale
+            print(f"[agent] 手臂 Kd ×{self.arm_kd_scale} → {np.round(d_gains[ARM_IDX], 2)}")
+        self.smooth_arm_alpha = float(action_smooth) if action_smooth and action_smooth > 0 else 1.0
+        if self.smooth_arm_alpha < 1.0:
+            print(f"[agent] 手臂动作 EMA α={self.smooth_arm_alpha}（仅 {len(ARM_IDX)} 个手臂通道）")
 
         self.default_joint_pos = default_pos
         self.p_gains = p_gains
-        # 手臂 Kd 缩放：真机手臂惯量小、无负载，Kd 不足会高频抖动（仿真验证 -14%）
-        if arm_kd_scale != 1.0:
-            d_gains = d_gains.copy()
-            d_gains[ARM_IDX] *= arm_kd_scale
-            print(f"[agent] 手臂 Kd ×{arm_kd_scale} → {np.round(d_gains[ARM_IDX], 2)}")
         self.d_gains = d_gains
-        # 只对手臂做动作 EMA 平滑：腿不平滑（延迟会破坏步态，仿真验证会摔）
-        self.smooth_arm_alpha = float(smooth_arm_alpha)
-        if self.smooth_arm_alpha < 1.0:
-            print(f"[agent] 手臂动作平滑 α={self.smooth_arm_alpha}（仅 {len(ARM_IDX)} 个手臂通道）")
         self.action_scale = scale
         self.action_offset = offset
         self.x_scale, self.y_scale, self.yaw_scale, self.deadzone = x_scale, y_scale, yaw_scale, deadzone
@@ -333,10 +324,12 @@ class LabWalkAgent:
             self._joint_pos_fns(), self._joint_vel_fns(), self.action)
         out = self.sess.run(None, {self._in_name: obs.astype(np.float32)[None, :]})[0]
         raw = out.reshape(-1)[:NUM_ACTIONS].astype(np.float32)
-        if self.action_smooth > 0.0:
-            # EMA: 新动作占 alpha，上一帧占 1-alpha（抑制策略高频抖动）
-            a = self.action_smooth
-            raw = a * raw + (1.0 - a) * self.action
+        if self.smooth_arm_alpha < 1.0:
+            # 仅手臂做 EMA（腿保持原始动作：延迟会破坏步态，仿真验证会摔倒）
+            a = self.smooth_arm_alpha
+            new = raw.copy()
+            new[ARM_IDX] = a * raw[ARM_IDX] + (1.0 - a) * self.action[ARM_IDX]
+            raw = new
         self.action = np.clip(raw, -CLIP_ACTIONS, CLIP_ACTIONS).astype(np.float32)
         return self.action, False
 
