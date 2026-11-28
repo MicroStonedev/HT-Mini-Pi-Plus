@@ -29,24 +29,27 @@ import sys
 import numpy as np
 
 # =============================================================================
-# 常量: 与 tools/mujoco_pi_plus_walk.py 逐字对齐(单侧源), 部署侧唯一事实来源
+# 常量: 关节顺序/默认角/增益全部来自 joint_order.py（运行器与 sim2sim 共用的唯一事实来源）
+#
+# 2026-11-16 修正：此前这里用的是"腿6 + 臂4"的分组顺序，而策略实际训练顺序是
+# Isaac 关节树的左右交错顺序（见 joint_order.py 顶部注释与两处证据）。
+# 顺序不一致时程序不报错，但观测/动作整体错位 —— 真机表现为"全身乱抖、向一侧倾倒"。
 # =============================================================================
-SIM_JOINT_NAMES = [
-    # 左侧 0-9 (legged_lab/Isaac 训练顺序: 腿6 + 臂4)
-    "l_hip_pitch_joint", "l_hip_roll_joint", "l_thigh_joint", "l_calf_joint",
-    "l_ankle_pitch_joint", "l_ankle_roll_joint",
-    "l_shoulder_pitch_joint", "l_shoulder_roll_joint", "l_upper_arm_joint", "l_elbow_joint",
-    # 右侧 10-19
-    "r_hip_pitch_joint", "r_hip_roll_joint", "r_thigh_joint", "r_calf_joint",
-    "r_ankle_pitch_joint", "r_ankle_roll_joint",
-    "r_shoulder_pitch_joint", "r_shoulder_roll_joint", "r_upper_arm_joint", "r_elbow_joint",
-]
-DEFAULT_DOF_POS = np.array([
-    -0.25, 0.0, 0.0, 0.65, -0.4, 0.0, 0.0, 0.2, 0.0, -1.2,
-    -0.25, 0.0, 0.0, 0.65, -0.4, 0.0, 0.0, -0.2, 0.0, -1.2,
-], dtype=np.float32)
-KPS = np.array([80, 80, 80, 80, 60, 60, 30, 30, 30, 30] * 2, dtype=np.float32)
-KDS = np.array([1.1, 1.1, 1.1, 1.1, 1.2, 1.2, 0.6, 0.6, 0.6, 0.6] * 2, dtype=np.float32)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from joint_order import (  # noqa: E402
+    TRAIN_JOINT_NAMES,
+    ARM_JOINT_NAMES,
+    VENDOR_KD_BY_NAME,
+    arrays_for,
+    kd_array_for,
+    indices_of,
+)
+
+SIM_JOINT_NAMES = list(TRAIN_JOINT_NAMES)
+# 默认 kd = 当前策略(15000 iter)训练值，保证"训练/部署一致"
+DEFAULT_DOF_POS, KPS, KDS = arrays_for(SIM_JOINT_NAMES)
+# 厂商真机阻尼，--kd-profile vendor 时使用（也是重训采用的配置）
+VENDOR_KDS = kd_array_for(SIM_JOINT_NAMES, VENDOR_KD_BY_NAME)
 
 NUM_JOINTS = 20
 NUM_ACTIONS = 20
@@ -59,31 +62,16 @@ CONTROL_DT = 0.02  # 50 Hz = sim dt 0.005 x decimation 4 (与训练一致)
 
 ROBOT_CLASS_NAME = "PiPlus_S_LAB20"  # 运行时注入 robot_cfgs 的类名
 
-# 手臂通道（sim 顺序）：肩 pitch/roll、上臂、肘 ×2
-ARM_IDX = [6, 7, 8, 9, 16, 17, 18, 19]
+# 手臂通道（策略顺序）：由 joint_order 按名字派生，避免手写下标
+ARM_IDX = indices_of(ARM_JOINT_NAMES, SIM_JOINT_NAMES)
 
-# 厂商产品级 AMP 策略(pi_plus_amp_1110)的真机 kd 配置(机器人上 action_library/policy/amp/amp.yaml 实测),
-# kp 与我们训练值一致, 但阻尼显著提高 —— 该配置为同管线在真机上行走的现役参数。
-VENDOR_KD = {
-    "hip_pitch": 1.9, "hip_roll": 1.3, "thigh": 1.3, "calf": 1.3,
-    "ankle_pitch": 2.3, "ankle_roll": 2.3,
-    "shoulder_pitch": 1.1, "shoulder_roll": 1.1, "upper_arm": 1.1, "elbow": 1.1,
-}
+# 厂商产品级 AMP 策略(pi_plus_amp_1110)的真机 kd 在 joint_order.VENDOR_KD_BY_NAME 中，
+# 需要时用 --kd-profile vendor 切换，不改文件。
 
 
 def vendor_kd_array():
-    """按 SIM_JOINT_NAMES 顺序展开厂商 kd(关节名去掉 _joint 后缀匹配)。"""
-    out = np.zeros(NUM_JOINTS, dtype=np.float32)
-    for i, name in enumerate(SIM_JOINT_NAMES):
-        key = name.replace("_joint", "")
-        for pre in ("l_", "r_", "head_"):
-            if key.startswith(pre):
-                key = key[len(pre):]
-                break
-        if key not in VENDOR_KD:
-            raise KeyError(f"VENDOR_KD 缺少 {key} (from {name})")
-        out[i] = VENDOR_KD[key]
-    return out
+    """厂商真机 kd（joint_order.VENDOR_KD_BY_NAME，已按 SIM_JOINT_NAMES 顺序展开）。"""
+    return VENDOR_KDS.copy()
 
 
 # =============================================================================
@@ -326,11 +314,13 @@ class LabWalkAgent:
                 "env.yaml 与运行器内嵌训练常量不一致: "
                 f"default_pos={ok_pos} kp={ok_kp} kd={ok_kd} scale={ok_sc} —— 拒绝启动")
 
-        # ===== kd 配置: train=训练值; vendor=厂商产品级真机阻尼(hip_pitch1.9/踝2.3/臂1.1) =====
+        # ===== kd 配置 =====
+        #   train  = 当前策略(15000 iter)训练值（与 env.yaml / joint_order.KD_BY_NAME 一致，默认）
+        #   vendor = 厂商真机阻尼（重训采用的配置，用于对比）
         if kd_profile == "vendor":
             vkd = vendor_kd_array()
             print(f"[agent] kd=vendor 真机阻尼: {np.round(vkd[:6], 1)} | {np.round(vkd[6:10], 1)} ... "
-                  f"(原训练值 {np.round(d_gains[:6], 1)})")
+                  f"(训练基准 {np.round(d_gains[:6], 1)})")
             d_gains = vkd
         # ===== 真机抖动对策（仿真验证结论）=====
         # ① 手臂 Kd 放大：手臂惯量小、无负载，Kd=0.6 欠阻尼 → 高频抖动
@@ -422,7 +412,16 @@ def live_main(args):
             self._joy_raw_r1 = False
             self._joy_raw_l1 = False
             self._joy_seen = False
+            self._joy_axes = []
+            self._joy_buttons = []
+            # 偏航补偿可在行走中用十字键 上/下 实时增减（每按一次 0.02）
+            self._yaw_trim = float(args.yaw_trim)
+            self._prev_dpad_up = False
+            self._prev_dpad_down = False
+            # 定速档当前值（十字键左右实时 ±0.05）
             self._steps = 0
+            # 速度滤波从零开始，避免第一次推杆时把当前摇杆值直接透传。
+            self._cmd_filt = np.zeros(3, dtype=np.float32)
             self._last_imu = (np.zeros(3, dtype=np.float32),
                               np.array([0.0, 0.0, -1.0], dtype=np.float32))
 
@@ -458,6 +457,8 @@ def live_main(args):
             # "策略指令噪声" vs "PD/机械谐振"(tools/jitter_diagnose.py)
             from std_msgs.msg import Float32MultiArray as _F32Arr
             self._raw_pub = self.create_publisher(_F32Arr, "/piplus_raw_actions", 10)
+            # 当前速度指令 (vx, vy, wz)，供外部记录/标定
+            self._cmd_pub = self.create_publisher(_F32Arr, "/piplus_cmd", 10)
             walk = LabWalkAgent(
                 logdir,
                 joint_pos_fns=lambda: self.joint_pos_,
@@ -493,6 +494,8 @@ def live_main(args):
 
             self._joy_raw_r1 = _btn(args.r1_index) if args.r1_index >= 0 else False
             self._joy_raw_l1 = _btn(args.l1_index) if args.l1_index >= 0 else False
+            self._joy_axes = list(msg.axes)
+            self._joy_buttons = list(msg.buttons)
             if not self._joy_seen:
                 self._joy_seen = True
                 self.get_logger().info(
@@ -514,25 +517,21 @@ def live_main(args):
                 imu = getattr(self, "torso_imu_buffer", None)
             if imu is None:
                 return self._last_imu
-            q = np.array([imu.orientation.w, imu.orientation.x,
-                          imu.orientation.y, imu.orientation.z], dtype=np.float64)
-            n = float(np.linalg.norm(q))
-            if not np.isfinite(q).all() or abs(n - 1.0) > 0.1:
-                return self._last_imu          # 无效帧: 用上一帧
-            q /= n
-            g = project_gravity(q)
             ang = np.array([imu.angular_velocity.x, imu.angular_velocity.y,
                             imu.angular_velocity.z], dtype=np.float32)
             if not np.isfinite(ang).all():
                 ang = self._last_imu[0]
+            q_raw = np.array([imu.orientation.w, imu.orientation.x,
+                              imu.orientation.y, imu.orientation.z], dtype=np.float64)
+            q_norm = float(np.linalg.norm(q_raw))
+            q_valid = np.isfinite(q_raw).all() and abs(q_norm - 1.0) <= 0.1
+            q = q_raw / q_norm if q_valid else None
             # IMU 安装偏航补偿(实测 yesense 绕竖直轴装歪 ~90°: +x朝右, +y朝前):
             # 机身系 = Rz(-yaw)·IMU系 -> [x,y,z]_body = [c*x+s*y, -s*x+c*y, z]_imu
             if args.imu_yaw_deg != 0.0:
                 c_, s_ = np.cos(np.radians(args.imu_yaw_deg)), np.sin(np.radians(args.imu_yaw_deg))
                 ang = np.array([c_ * ang[0] + s_ * ang[1],
                                 -s_ * ang[0] + c_ * ang[1], ang[2]], dtype=np.float64)
-                g = np.array([c_ * g[0] + s_ * g[1],
-                              -s_ * g[0] + c_ * g[1], g[2]], dtype=np.float64)
             # ---- IMU 冻结兜底: 四元数不动时用陀螺仪积分推姿态 ----
             # (本机 yesense AHRS 会挂死: 四元数冻结但陀螺仪一直有效, 已多轮实测)
             if not hasattr(self, "_q_hist"):
@@ -540,31 +539,46 @@ def live_main(args):
                 self._q_int = None
                 self._imu_mode = "hw"
                 self._last_q_t = None
-            self._q_hist.append(np.array([q[0], q[1], q[2], q[3]]))
-            if len(self._q_hist) > 100:
-                self._q_hist.pop(0)
-            q_std = float(np.std(self._q_hist, axis=0).max()) if len(self._q_hist) > 20 else 1.0
             now = time.time()
             if self._last_q_t is None:
                 self._last_q_t = now
             dt = min(max(now - self._last_q_t, 0.0), 0.1)
             self._last_q_t = now
-            if q_std > 2e-4:                      # 四元数在更新 -> 信任硬件并同步积分器
-                self._q_int = np.array([q[0], q[1], q[2], q[3]], dtype=np.float64)
-                if self._imu_mode != "hw":
-                    self._imu_mode = "hw"
-                    self.get_logger().warn("IMU 四元数恢复更新, 切回硬件姿态")
-            else:                                  # 冻结 -> 积分
-                if self._q_int is None:
+            if q_valid:
+                self._q_hist.append(np.array([q[0], q[1], q[2], q[3]]))
+                if len(self._q_hist) > 100:
+                    self._q_hist.pop(0)
+                q_std = float(np.std(self._q_hist, axis=0).max()) if len(self._q_hist) > 20 else 1.0
+                if q_std > 2e-4:                  # 四元数在更新 -> 信任硬件并同步积分器
                     self._q_int = np.array([q[0], q[1], q[2], q[3]], dtype=np.float64)
-                if self._imu_mode != "int":
-                    self._imu_mode = "int"
+                    if self._imu_mode != "hw":
+                        self._imu_mode = "hw"
+                        self.get_logger().warn("IMU 四元数恢复更新, 切回硬件姿态")
+                else:                              # 四元数冻结 -> 积分
+                    if self._q_int is None:
+                        self._q_int = np.array([q[0], q[1], q[2], q[3]], dtype=np.float64)
+                    if self._imu_mode != "int":
+                        self._imu_mode = "int"
+                        self.get_logger().warn(
+                            "IMU 四元数冻结(>2s), 切换陀螺仪积分兜底 (角速度 RMS=%.3f)" %
+                            float(np.linalg.norm(ang)))
+                    self._q_int = quat_integrate(self._q_int, ang, dt)
+                    q = self._q_int
+            elif self._q_int is not None:          # 零/NaN 四元数 -> 继续从最近一次有效姿态积分
+                if self._imu_mode != "int_invalid":
+                    self._imu_mode = "int_invalid"
                     self.get_logger().warn(
-                        "IMU 四元数冻结(>2s), 切换陀螺仪积分兜底 (角速度 RMS=%.3f)" %
+                        "IMU 四元数无效, 使用最近有效姿态进行陀螺仪积分 (角速度 RMS=%.3f)" %
                         float(np.linalg.norm(ang)))
                 self._q_int = quat_integrate(self._q_int, ang, dt)
                 q = self._q_int
-                g = project_gravity(q)
+            else:
+                return self._last_imu          # 尚未收到有效姿态, 保持安全兜底
+            g = project_gravity(q)
+            if args.imu_yaw_deg != 0.0:
+                c_, s_ = np.cos(np.radians(args.imu_yaw_deg)), np.sin(np.radians(args.imu_yaw_deg))
+                g = np.array([c_ * g[0] + s_ * g[1],
+                              -s_ * g[0] + c_ * g[1], g[2]], dtype=np.float64)
             self._last_imu = (ang.astype(np.float32), g.astype(np.float32))
             return self._last_imu
 
@@ -580,6 +594,7 @@ def live_main(args):
                 auto_walk = self.dryrun and self._steps >= 100
                 if (r1 and not self._prev_r1) or auto_walk:
                     self.walk_agent.reset()
+                    self._cmd_filt.fill(0.0)
                     self.active = self.walk_agent
                     self.state = "WALK"
                     self.get_logger().warn(
@@ -592,11 +607,30 @@ def live_main(args):
                     self.get_logger().warn("L1: 回到冷启动")
                     action, _ = self.cold_agent.step(self.joint_pos_)
                 else:
+                    # 十字键 上/下 实时调偏航补偿（每按一次 ±0.05），日志打印当前值，
+                    # 方便边走边找"走直"的数值，不用反复重启。
+                    ax = self._joy_axes
+                    up = len(ax) > 7 and ax[7] > 0.5
+                    down = len(ax) > 7 and ax[7] < -0.5
+                    if up and not self._prev_dpad_up:
+                        self._yaw_trim = min(0.6, self._yaw_trim + 0.05)
+                        self.get_logger().warn(f"[TRIM] yaw-trim -> {self._yaw_trim:.3f}")
+                    if down and not self._prev_dpad_down:
+                        self._yaw_trim = max(0.0, self._yaw_trim - 0.05)
+                        self.get_logger().warn(f"[TRIM] yaw-trim -> {self._yaw_trim:.3f}")
+                    self._prev_dpad_up, self._prev_dpad_down = up, down
+
                     cmd = cmd_from_joystick(joy, args.x_scale, args.y_scale,
                                             args.yaw_scale, args.deadzone,
                                             lx_sign=args.lx_sign, rx_sign=args.rx_sign)
+                    # 步态左右不对称补偿：前进约 2 m 左偏 15~20°（左右大腿零位差 1.3°）。
+                    # 按前进速度叠加反向偏航；后退时 cmd[0] 变负，补偿自动反号。
+                    if self._yaw_trim:
+                        # 前进/后退的自然偏差不同大：后退按比例衰减，避免"前进走直、后退过补"
+                        k = self._yaw_trim if cmd[0] >= 0 else self._yaw_trim * args.yaw_trim_back_ratio
+                        cmd[2] -= k * cmd[0]
                     if args.cmd_filter > 0:
-                        prev = getattr(self, "_cmd_filt", cmd.copy())
+                        prev = self._cmd_filt
                         cmd = (args.cmd_filter * cmd + (1.0 - args.cmd_filter) * prev).astype(np.float32)
                         self._cmd_filt = cmd.copy()
                     cmd_dbg = cmd
@@ -617,6 +651,8 @@ def live_main(args):
                 from std_msgs.msg import Float32MultiArray as _F32Arr
                 self._raw_pub.publish(
                     _F32Arr(data=self.walk_agent.last_raw_action.tolist()))
+                self._cmd_pub.publish(_F32Arr(
+                    data=[float(cmd_dbg[0]), float(cmd_dbg[1]), float(cmd_dbg[2])]))
             self._steps += 1
             if self.dryrun:
                 # dryrun: 不发任何电机命令(连假话题也不发), 只记录
@@ -776,9 +812,9 @@ def selftest(args):
     vk = vendor_kd_array()
     check("vendor kd 维度", vk.shape == (NUM_JOINTS,))
     check("vendor ankle=2.3 / hip_pitch=1.9 / elbow=1.1",
-          vk[SIM_JOINT_NAMES.index("l_ankle_pitch_joint")] == 2.3
-          and vk[SIM_JOINT_NAMES.index("l_hip_pitch_joint")] == 1.9
-          and vk[SIM_JOINT_NAMES.index("l_elbow_joint")] == 1.1)
+          np.isclose(vk[SIM_JOINT_NAMES.index("l_ankle_pitch_joint")], 2.3)
+          and np.isclose(vk[SIM_JOINT_NAMES.index("l_hip_pitch_joint")], 1.9)
+          and np.isclose(vk[SIM_JOINT_NAMES.index("l_elbow_joint")], 1.1))
 
     print("== 6.5 IMU 偏航补偿 ==")
     c_, s_ = np.cos(np.radians(90.0)), np.sin(np.radians(90.0))
@@ -845,8 +881,10 @@ def main():
     p.add_argument("--y-scale", type=float, default=0.5)
     p.add_argument("--yaw-scale", type=float, default=1.0)
     p.add_argument("--deadzone", type=float, default=0.08)
-    p.add_argument("--action-smooth", type=float, default=0.0,
-                   help="动作 EMA 平滑系数 alpha(0~1)：0=关闭；0.3 轻度；0.5 强（真机抖动时用 0.3~0.5）")
+    p.add_argument("--action-smooth", type=float, default=0.8,
+                   help="手臂动作 EMA 平滑系数 alpha(0~1)：1=关闭，越小越平滑。"
+                        "2026-11-17 真机实测：0.6 时摆臂偏僵，0.8 摆臂明显且无碰撞，故默认 0.8；"
+                        "若出现手臂高频抖动，降到 0.5")
     p.add_argument("--arm-kd-scale", type=float, default=1.0,
                    help="手臂(s houlder/elbow/upper_arm) Kd 放大倍数；真机手臂抖动可试 1.5~2.0")
     p.add_argument("--protect-ratio", type=float, default=1.5, help="关节超限保护倍率")
@@ -854,17 +892,28 @@ def main():
                    help="R1 按钮索引；经 joy_remap 归一化后为标准 buttons[5]；-1=不直读, 用框架值")
     p.add_argument("--l1-index", type=int, default=4,
                    help="L1 按钮索引；经 joy_remap 归一化后为标准 buttons[4]；-1=不直读")
-    p.add_argument("--lx-sign", type=float, default=1.0,
-                   help="左摇杆 X 轴符号；归一化后已标准(右为正), 默认 1")
-    p.add_argument("--rx-sign", type=float, default=1.0,
-                   help="右摇杆 X 轴符号；归一化后已标准(右为正), 默认 1")
+    p.add_argument("--lx-sign", type=float, default=-1.0,
+                   help="左摇杆 X 轴符号。本机北通 A2P3A dongle 实测：右推时 axis 输出负值（反相），"
+                        "故默认 -1 使「右推=右移」；换手柄若方向反了改回 1")
+    p.add_argument("--rx-sign", type=float, default=-1.0,
+                   help="右摇杆 X 轴符号。同上：本机右推输出负值，默认 -1 使「右推=右转」")
+    p.add_argument("--yaw-trim-back-ratio", type=float, default=0.66,
+                   help="后退时的偏航补偿 = 前进补偿 × 该比例。2026-11-17 实测：前进 0.35 走直、后退 0.245 走直；"
+                        "按用户实测迭代到 0.66")
+    p.add_argument("--yaw-trim", type=float, default=0.35,
+                   help="步态左右不对称的指令级补偿：每 1 m/s 前进速度叠加的反向偏航(rad/s)，"
+                        "后退按 --yaw-trim-back-ratio 衰减。2026-11-17 真机实测前进 0.35 / 后退 0.35×0.66≈0.231 走直；"
+                        "行走中用十字键上/下实时加减（每次 ±0.05），调好后写回默认")
     p.add_argument("--imu-yaw-deg", type=float, default=0.0,
                    help="IMU 绕竖直轴安装偏角(度)。断电重启后前倾法实测本机 ψ≈2°=正装, 默认 0 不补偿; "
                         "若再现乱抖可用前倾法(tools/imu_pitch_test.py)重测后填入")
     p.add_argument("--kd-profile", default="train", choices=["train", "vendor"],
-                   help="kd 配置: train=训练原值; vendor=厂商 AMP 产品级真机阻尼(踝2.3/hip_pitch1.9/臂1.1)")
-    p.add_argument("--elbow-clamp", default=None,
-                   help="肘目标角限幅 lo:hi(rad,绝对角), 如 -0.8:-0.1 强制小臂伸直避让大腿; None=关闭")
+                   help="kd 配置: train=当前策略训练值(1.1/1.2/0.6, 默认); "
+                        "vendor=厂商真机阻尼(踝2.3/hip_pitch1.9/臂1.1)")
+    p.add_argument("--elbow-clamp", default="-1.75:-0.65",
+                   help="肘目标角限幅 lo:hi(rad,绝对角)，默认 -1.75:-0.65（围绕默认 -1.2 放宽到 ±0.55）。"
+                        "2026-11-17 真机实测：放宽后手臂更活、步态更自然且不蹭腿；"
+                        "若小臂扫到大腿，改回 -1.6:-0.8 或更紧")
     p.add_argument("--cmd-filter", type=float, default=0.0,
                    help="速度指令一阶滤波 alpha(0=关闭直接透传); 厂商真机用 0.3 缓入")
     p.add_argument("--joy-debug", action="store_true",

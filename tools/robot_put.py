@@ -22,7 +22,12 @@ try:
 except Exception:
     pass
 
-HOST, USER, PWD = "192.168.150.55", "nvidia", ""
+# 连接参数从环境变量读取，默认值对应出厂设置；不要把真实密码写进仓库
+HOST = os.environ.get("ROBOT_HOST", "192.168.150.55")
+USER = os.environ.get("ROBOT_USER", "nvidia")
+PWD = os.environ.get("ROBOT_PWD")
+if not PWD:
+    raise SystemExit("请先设置环境变量 ROBOT_PWD（机器人 SSH 密码）后再运行")
 LOCAL_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "deploy_piplus_walk")
 REMOTE_DIR = "/home/nvidia/deploy_piplus_walk"
 CHUNK = 32 * 1024
@@ -31,6 +36,7 @@ MAX_TOTAL_TIME = 20 * 60  # 总超时 20 分钟
 
 FILES = [
     ("params/env.yaml", "params/env.yaml"),
+    ("joint_order.py", "joint_order.py"),
     ("run_piplus_walk.py", "run_piplus_walk.py"),
     ("README_DEPLOY.md", "README_DEPLOY.md"),
     ("exported/actor.onnx", "exported/actor.onnx"),  # 大文件放最后

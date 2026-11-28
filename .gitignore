@@ -1,33 +1,64 @@
-# 大文件不入库（点云/视频/checkpoint 走云盘）
+# ============ 大文件（走云盘/机器人本机，不入库）============
 *.ply
 *.mp4
 *.pt
 *.onnx
 *.spz
+*.rknn
+*.trt
+*.tgz
+*.wav
+*.boost
 *.egg-info/
 
-# 第三方官方仓库不重复存（版本: Mini-Pi-Plus_AMP 官方 main, 2026-10 快照）
+# ============ 第三方官方仓库（体积 + 上游版权）============
 third_party/
 
-# 运行产物
+# ============ 运行产物 ============
 logs/
 __pycache__/
 *.pyc
 .cache/
+crash.log
 
-# Office 临时文件
-~$*
-
-# 本地私密文档（含个人信息，不进仓库）
-简历*.docx
-简历*.md
+# ============ 本地临时目录与草稿 ============
+.tmp/
+.tmp_ms/
+.tmp_triptych/
+.assets/
+deliverables/
+working files/
 .video_agent/
 run1_series/
 checkpoints/*.pt
+docs/lo_profile*/
+docs/.render/
 
-# 真机快照（含厂商代码，仅本地保留，不入公开仓库）
+# ============ 厂商资产与快照（版权归厂商，仅本地保留）============
 robot_snapshot/
 robot_snapshot.tgz
-
-# 高擎官方手册PDF（版权归厂商，仅本地阅读）
+PiPlus_S_*/
 docs/hightorque_manual/
+# 厂商产品级配置与资产（amp/pd/robot_param、整机网格、内置动作数据）
+results/vendor_actions/
+results/videos/w3/vendor_data/
+results/videos/w3/cjh/
+
+# ============ 个人与求职材料（非项目内容）============
+简历*
+docs/面试速成手册*
+docs/项目掌握与面试备战计划*
+docs/对话记录_*
+docs/会话交接_*
+docs/π0.5-*
+docs/pi05_*
+docs/build_pi05_*
+docs/qa_pi05_*
+docs/具身大脑*
+*签到表*
+
+# ============ 文档生成脚本（本地制作用，非项目技术内容）============
+tools/build_*.py
+
+# ============ Office 临时文件 ============
+~$*

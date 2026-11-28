@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import os
+import sys
 from dataclasses import dataclass, field
 
 import mujoco
@@ -45,14 +46,17 @@ class WalkParams:
     floor_friction: float | None = None
 
 
-DEFAULT_DOF_POS = np.array([
-    -0.25, 0.0, 0.0, 0.65, -0.4, 0.0, 0.0, 0.2, 0.0, -1.2,
-    -0.25, 0.0, 0.0, 0.65, -0.4, 0.0, 0.0, -0.2, 0.0, -1.2,
-])
-KPS = [80, 80, 80, 80, 60, 60, 30, 30, 30, 30] * 2
-KDS = [1.1, 1.1, 1.1, 1.1, 1.2, 1.2, 0.6, 0.6, 0.6, 0.6] * 2
-ISAAC_TO_MUJOCO_IDX = [0, 4, 8, 12, 16, 18, 1, 5, 9, 13, 2, 6, 10, 14, 17, 19, 3, 7, 11, 15]
-MUJOCO_TO_ISAAC_IDX = [0, 6, 10, 16, 1, 7, 11, 17, 2, 8, 12, 18, 3, 9, 13, 19, 4, 14, 5, 15]
+# 关节顺序/默认角/增益来自部署侧共享模块 deploy_piplus_walk/joint_order.py
+# （策略顺序 = Isaac 关节树顺序；MuJoCo 顺序 = XML 书写顺序；两者靠置换表转换）
+sys.path.insert(0, os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "deploy_piplus_walk"))
+from joint_order import (  # noqa: E402
+    TRAIN_JOINT_NAMES, MUJOCO_JOINT_NAMES, arrays_for, permutation,
+)
+
+DEFAULT_DOF_POS, KPS, KDS = arrays_for(MUJOCO_JOINT_NAMES)  # MuJoCo 顺序
+ISAAC_TO_MUJOCO_IDX = permutation(TRAIN_JOINT_NAMES, MUJOCO_JOINT_NAMES)
+MUJOCO_TO_ISAAC_IDX = permutation(MUJOCO_JOINT_NAMES, TRAIN_JOINT_NAMES)
 
 
 def load_policy(path: str) -> torch.nn.Module:
@@ -136,6 +140,13 @@ class WalkRunner:
     def __init__(self, policy_path: str, model_path: str, params: WalkParams | None = None):
         self.p = params or WalkParams()
         self.model = mujoco.MjModel.from_xml_path(model_path)
+        # 资产自检：MuJoCo 关节顺序必须与 joint_order.MUJOCO_JOINT_NAMES 一致，
+        # 否则置换表会静默错位（换资产/改 XML 后最容易踩的坑）
+        model_joints = [self.model.joint(i).name for i in range(1, self.model.njnt)]
+        if model_joints != list(MUJOCO_JOINT_NAMES):
+            raise RuntimeError(
+                "MuJoCo 模型关节顺序与 joint_order.MUJOCO_JOINT_NAMES 不一致: "
+                f"{model_joints}")
         self.model.opt.timestep = self.p.dt
         if self.p.floor_friction is not None:
             self._set_floor_friction(self.p.floor_friction)

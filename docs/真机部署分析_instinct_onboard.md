@@ -2,7 +2,7 @@
 
 > 侦察时间：2026-11-06（全程只读，未在真机写入/修改/重启任何东西）
 > 侦察工具：`tools/robot_ssh.py`（paramiko 密码认证，逐条只读命令）
-> 真机：nvidia@192.168.150.55（Jetson，Ubuntu 20.04，L4T 5.10.216-tegra，MAC 90:DE:80:33:47:62）
+> 真机：nvidia@<机器人 IP>（Jetson，Ubuntu 20.04，L4T 5.10.216-tegra）
 
 ---
 

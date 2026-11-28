@@ -19,15 +19,15 @@
 ## 二、上真机（scp 传输）
 
 ```bash
-scp -r deploy_piplus_walk nvidia@192.168.150.55:~/
-# 密码 nvidia；建议之后在路由器给 MAC 90:DE:80:33:47:62 绑定静态 IP
+scp -r deploy_piplus_walk nvidia@192.168.150.55:~/   # 地址按现场网段调整
+# 密码见随机附带说明，勿写入仓库；建议在路由器给机器人 MAC 绑定静态 IP
 ```
 
 ## 三、验收阶梯（每层通过才进下一层，禁止跳级）
 
 **第 3 层 · 真机 dryrun（机器人可不上电站立，需 midware 在跑）**
 ```bash
-ssh nvidia@192.168.150.55
+ssh nvidia@192.168.150.55   # 密码同上
 conda activate instinct_venv
 rosenv foxy && source /opt/ros/foxy/setup.bash
 python run_piplus_walk.py --selftest     # 先在真机上再自检一遍(交叉环境)

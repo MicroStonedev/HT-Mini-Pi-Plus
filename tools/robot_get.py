@@ -12,7 +12,12 @@ import time
 
 import paramiko
 
-HOST, USER, PWD = "192.168.150.55", "nvidia", ""
+# 连接参数从环境变量读取，默认值对应出厂设置；不要把真实密码写进仓库
+HOST = os.environ.get("ROBOT_HOST", "192.168.150.55")
+USER = os.environ.get("ROBOT_USER", "nvidia")
+PWD = os.environ.get("ROBOT_PWD")
+if not PWD:
+    raise SystemExit("请先设置环境变量 ROBOT_PWD（机器人 SSH 密码）后再运行")
 
 
 def main() -> int:
